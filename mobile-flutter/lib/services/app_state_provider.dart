@@ -38,6 +38,8 @@ class AppState {
   }
 }
 
+final appStateProvider = StateNotifierProvider<AppStateNotifier, AppState>((ref) => AppStateNotifier());
+
 class AppStateNotifier extends StateNotifier<AppState> {
   AppStateNotifier() : super(const AppState());
 
@@ -52,5 +54,3 @@ class AppStateNotifier extends StateNotifier<AppState> {
   }
   void dismissRubyBoostToast() => state = state.copyWith(showRubyBoostToast: false);
 }
-
-final appStateProvider = StateNotifierProvider<AppStateNotifier, AppState>((ref) => AppStateNotifier());

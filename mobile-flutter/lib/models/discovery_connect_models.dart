@@ -20,6 +20,40 @@ class CandidateCard {
   final String sticker;
   final Color ringColor;
 
+  CandidateCard.fromMap(Map<String, dynamic> map)
+      : userId = map['id'] as String,
+        nickname = map['nickname'] as String,
+        age = (map['age'] as num).toInt(),
+        gender = map['gender'] as String? ?? 'female',
+        city = map['city'] as String,
+        distanceKm = (map['distance_km'] as num).toDouble(),
+        bio = map['bio'] as String,
+        photoUrls = (map['photo_urls'] as List<dynamic>?)
+                ?.map((e) => e as String)
+                .toList() ??
+            [],
+        isVerified = map['is_verified'] as bool? ?? true,
+        isOnline = map['is_online'] as bool? ?? true,
+        lastActive = map['last_active'] as String? ?? 'Active now',
+        preference = map['preference'] as String? ?? 'Long-term relationship',
+        sharedInterests = (map['shared_interests'] as List<dynamic>?)
+                ?.map((e) => e as String)
+                .toList() ??
+            [],
+        profileProgress = (map['profile_progress'] as num?)?.toInt() ?? 95,
+        vibeScore = (map['vibe_score'] as num?)?.toInt() ?? 95,
+        language = map['language'] as String? ?? 'Telugu',
+        sticker = map['sticker'] as String? ?? '🦊',
+        ringColor = map['ring_color'] != null
+            ? Color(int.parse(
+                map['ring_color']
+                    .toString()
+                    .replaceAll('#', '')
+                    .padRight(8, '0')
+                    .substring(0, 8),
+                radix: 16))
+            : const Color(0xFFF43F5E);
+
   const CandidateCard({
     required this.userId,
     required this.nickname,
@@ -221,7 +255,6 @@ class RandomCallAvatarProfile {
     required this.ringColor,
   });
 }
-
 
 class RubyTransactionItem {
   final String id;

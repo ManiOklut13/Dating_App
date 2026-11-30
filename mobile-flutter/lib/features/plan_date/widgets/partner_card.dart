@@ -24,8 +24,8 @@ class PartnerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentUser = AppDataService.instance.userProfile;
     final currentUserPhoto =
-        currentUser.photos.isNotEmpty ? currentUser.photos[0] : null;
-    final currentUserOnline = currentUser.isOnline;
+        currentUser?.photos.isNotEmpty == true ? currentUser?.photos[0] : null;
+    final currentUserOnline = currentUser?.isOnline ?? false;
 
     return Column(
       children: [

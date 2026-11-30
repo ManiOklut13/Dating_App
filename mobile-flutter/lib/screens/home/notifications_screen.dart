@@ -28,13 +28,14 @@ class _NotificationModel {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  String _filter = 'All'; // 'All' | 'Unread'
+  final String _filter = 'All'; // 'All' | 'Unread'
 
   final List<_NotificationModel> _notifications = [
     _NotificationModel(
       id: 'n1',
       title: 'Daily Connection Streak Active',
-      subtitle: 'You are on a 4-day streak! Claim your +40 Rubies before midnight.',
+      subtitle:
+          'You are on a 4-day streak! Claim your +40 Rubies before midnight.',
       time: '10m ago',
       icon: Icons.local_fire_department,
       iconColor: const Color(0xFFF59E0B),
@@ -43,7 +44,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _NotificationModel(
       id: 'n2',
       title: 'Secret Admirer',
-      subtitle: 'Someone in Bandra just sent you a Spark Crush.',
+      subtitle: 'Someone in Bandra just sent you a Mega Crush.',
       time: '25m ago',
       icon: Icons.favorite,
       iconColor: const Color(0xFFEC4899),
@@ -78,19 +79,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     ),
   ];
 
-  int get _unreadCount => _notifications.where((n) => n.isUnread).length;
-
-  void _markAllRead() {
-    setState(() {
-      for (var n in _notifications) {
-        n.isUnread = false;
-      }
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('All notifications marked as read ✓')),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final filtered = _filter == 'Unread'
@@ -121,7 +109,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: const Color(0x26FFFFFF)),
                       ),
-                      child: const Icon(Icons.arrow_back_ios_new, size: 16, color: Colors.white),
+                      child: const Icon(Icons.arrow_back_ios_new,
+                          size: 16, color: Colors.white),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -139,67 +128,38 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         Text(
                           'Activity & updates',
-                          style: TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
+                          style:
+                              TextStyle(fontSize: 11, color: Color(0xFF9CA3AF)),
                         ),
                       ],
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _markAllRead,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0x1AFFFFFF),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0x26FFFFFF)),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.check, size: 13, color: Color(0xFF22C55E)),
-                          SizedBox(width: 4),
-                          Text(
-                            'Mark all read',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
 
-            // Filter pills: All (active pink pill) and Unread (2)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  _filterPill('All', 'All'),
-                  const SizedBox(width: 8),
-                  _filterPill('Unread', 'Unread ($_unreadCount)'),
-                ],
-              ),
-            ),
-
-            // Notification Cards list
+            // Notification Cards clean list
             Expanded(
-              child: filtered.isEmpty
-                  ? Center(
+              child: _notifications.isEmpty
+                  ? const Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.notifications_none, size: 48, color: Color(0xFF6B7280)),
-                          const SizedBox(height: 12),
+                          Icon(Icons.notifications_none,
+                              size: 48, color: Color(0xFF6B7280)),
+                          SizedBox(height: 12),
                           Text(
-                            _filter == 'Unread' ? 'No unread notifications' : 'No notifications yet',
-                            style: const TextStyle(fontSize: 14, color: Color(0xFF9CA3AF)),
+                            'No notifications yet',
+                            style: TextStyle(
+                                fontSize: 14, color: Color(0xFF9CA3AF)),
                           ),
                         ],
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: filtered.length,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      itemCount: _notifications.length,
                       itemBuilder: (context, i) {
                         final n = filtered[i];
                         return GestureDetector(
@@ -213,11 +173,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               color: const Color(0xFF1B1119),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: n.isUnread ? const Color(0x66EC4899) : const Color(0xFF2E1E2B),
+                                color: n.isUnread
+                                    ? const Color(0x66EC4899)
+                                    : const Color(0xFF2E1E2B),
                               ),
                               boxShadow: n.isUnread
                                   ? const [
-                                      BoxShadow(color: Color(0x26EC4899), blurRadius: 10, offset: Offset(0, 2)),
+                                      BoxShadow(
+                                          color: Color(0x26EC4899),
+                                          blurRadius: 10,
+                                          offset: Offset(0, 2)),
                                     ]
                                   : null,
                             ),
@@ -230,17 +195,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     color: n.iconColor.withValues(alpha: 0.15),
-                                    border: Border.all(color: n.iconColor.withValues(alpha: 0.4)),
+                                    border: Border.all(
+                                        color:
+                                            n.iconColor.withValues(alpha: 0.4)),
                                   ),
-                                  child: Icon(n.icon, size: 20, color: n.iconColor),
+                                  child: Icon(n.icon,
+                                      size: 20, color: n.iconColor),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Text(
                                             n.title,
@@ -273,7 +243,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       const SizedBox(height: 4),
                                       Text(
                                         n.time,
-                                        style: const TextStyle(fontSize: 10, color: Color(0xFF6B7280)),
+                                        style: const TextStyle(
+                                            fontSize: 10,
+                                            color: Color(0xFF6B7280)),
                                       ),
                                     ],
                                   ),
@@ -286,31 +258,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _filterPill(String key, String label) {
-    final active = _filter == key;
-    return GestureDetector(
-      onTap: () => setState(() => _filter = key),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFFEC4899) : const Color(0xFF1B1119),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active ? const Color(0xFFEC4899) : const Color(0xFF2E1E2B),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-            color: active ? Colors.white : const Color(0xFF9CA3AF),
-          ),
         ),
       ),
     );

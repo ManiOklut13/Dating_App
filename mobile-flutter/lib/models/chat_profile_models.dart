@@ -7,6 +7,8 @@ class ChatMessageModel {
   final bool isRead;
   final String type; // 'text', 'image', 'sticker', 'date_plan'
   final String? mediaUrl;
+  final bool isPinned;
+  final bool isVoiceNote;
 
   const ChatMessageModel({
     required this.id,
@@ -17,6 +19,8 @@ class ChatMessageModel {
     this.isRead = true,
     this.type = 'text',
     this.mediaUrl,
+    this.isPinned = false,
+    this.isVoiceNote = false,
   });
 }
 
@@ -34,7 +38,10 @@ class ChatConversationModel {
   final String lastMessage;
   final String timestamp;
   final int unreadCount;
+  final bool isPinned;
+  final bool isVoiceNote;
   final List<ChatMessageModel> messages;
+  final String? requestStatus;
 
   const ChatConversationModel({
     required this.id,
@@ -47,10 +54,13 @@ class ChatConversationModel {
     required this.interests,
     this.isVerified = false,
     this.isOnline = false,
+    this.isPinned = false,
+    this.isVoiceNote = false,
     required this.lastMessage,
     required this.timestamp,
     this.unreadCount = 0,
     required this.messages,
+    this.requestStatus,
   });
 
   ChatConversationModel copyWith({
@@ -111,6 +121,32 @@ class UserProfileModel {
     required this.personalPrompt,
   });
 
+  factory UserProfileModel.fromMap(Map<String, dynamic> map) {
+    return UserProfileModel(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      age: (map['age'] as num).toInt(),
+      city: map['city'] as String,
+      bio: map['bio'] as String,
+      profession: map['profession'] as String,
+      company: map['company'] as String,
+      education: map['education'] as String,
+      isVerified: map['is_verified'] as bool? ?? true,
+      isOnline: map['is_online'] as bool? ?? true,
+      coinBalance: (map['coin_balance'] as num?)?.toInt() ?? 250,
+      photos:
+          (map['photos'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+              [],
+      interests: (map['interests'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          [],
+      personalPrompt: (map['personal_prompt'] as Map<String, dynamic>?)
+              ?.map((k, v) => MapEntry(k, v as String)) ??
+          {'question': '', 'answer': ''},
+    );
+  }
+
   UserProfileModel copyWith({
     String? name,
     int? age,
@@ -141,5 +177,24 @@ class UserProfileModel {
       interests: interests ?? this.interests,
       personalPrompt: personalPrompt ?? this.personalPrompt,
     );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'age': age,
+      'city': city,
+      'bio': bio,
+      'profession': profession,
+      'company': company,
+      'education': education,
+      'is_verified': isVerified,
+      'is_online': isOnline,
+      'coin_balance': coinBalance,
+      'photos': photos,
+      'interests': interests,
+      'personal_prompt': personalPrompt,
+    };
   }
 }

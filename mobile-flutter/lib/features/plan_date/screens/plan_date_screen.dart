@@ -190,7 +190,8 @@ class PlanDateScreen extends ConsumerWidget {
           onCodeChanged: notifier.setDressCode,
           onDressNoteChanged: notifier.setDressNote,
           onPartnerNoteChanged: notifier.setPartnerDressNote,
-          onToggleEditMode: () => notifier.setDressCodeEditMode(!form.dressCodeEditMode),
+          onToggleEditMode: () =>
+              notifier.setDressCodeEditMode(!form.dressCodeEditMode),
         ),
         divider,
         const SafetyTip(),
@@ -467,9 +468,24 @@ class _PartnerPickerSheetState extends State<_PartnerPickerSheet> {
   String _query = '';
 
   static final _mockPartners = [
-    {'id': 'p1', 'name': 'Priya Nair', 'avatar': 'assets/images/ananya.jpg', 'online': true},
-    {'id': 'p2', 'name': 'Sana Iyer', 'avatar': 'assets/images/riya.jpg', 'online': false},
-    {'id': 'p3', 'name': 'Kabir Singh', 'avatar': 'assets/images/rohit.jpg', 'online': true},
+    {
+      'id': 'p1',
+      'name': 'Priya Nair',
+      'avatar': 'assets/images/ananya.jpg',
+      'online': true
+    },
+    {
+      'id': 'p2',
+      'name': 'Sana Iyer',
+      'avatar': 'assets/images/riya.jpg',
+      'online': false
+    },
+    {
+      'id': 'p3',
+      'name': 'Kabir Singh',
+      'avatar': 'assets/images/rohit.jpg',
+      'online': true
+    },
   ];
 
   @override
@@ -493,7 +509,8 @@ class _PartnerPickerSheetState extends State<_PartnerPickerSheet> {
     }).toList();
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -533,7 +550,8 @@ class _PartnerPickerSheetState extends State<_PartnerPickerSheet> {
                     border: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.zero,
-                    prefixIcon: Icon(Icons.search, color: PDColors.textMuted, size: 18),
+                    prefixIcon:
+                        Icon(Icons.search, color: PDColors.textMuted, size: 18),
                   ),
                 ),
               ),

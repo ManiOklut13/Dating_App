@@ -10,6 +10,7 @@ abstract final class PDColors {
   static const Color bg          = Color(0xFF0A0610);
   static const Color card        = Color(0xFF15101C);
   static const Color cardBorder  = Color(0xFF2B2236);
+  
 
   // Text
   static const Color textPrimary = Color(0xFFF6F1FA);
@@ -44,6 +45,12 @@ abstract final class PDColors {
   // Safety tip
   static const Color safetyBg  = Color(0xFF1A1226);
   static const Color safetyBorder = Color(0xFF2B2236);
+
+
+  static const Color chooserPink = Color(0xFFF472B6); // Adjust hex as needed
+  static const Color gradientPink = Color(0xFFEC4899);
+  static const Color controlFill = Color(0xFF1F2937);
+  static const Color controlBorder = Color(0xFF374151);
 }
 
 abstract final class PDGradients {
@@ -79,6 +86,11 @@ abstract final class PDGradients {
     center: Alignment(0.7, -0.6),
     radius: 0.7,
     colors: [PDColors.glowViolet, Colors.transparent],
+  );
+
+
+  static const LinearGradient selection = LinearGradient(
+    colors: [Color(0xFFEC4899), Color(0xFF8B5CF6)],
   );
 }
 

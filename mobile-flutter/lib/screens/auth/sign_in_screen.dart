@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../main.dart';
 
 class SignInScreen extends StatefulWidget {
+  final void Function(String, String)? onLogin;
   final VoidCallback? onBack;
-  final void Function(String identifier, String password)? onLogin;
   final VoidCallback? onGoToSignUp;
 
   const SignInScreen({
     super.key,
-    this.onBack,
     this.onLogin,
+    this.onBack,
     this.onGoToSignUp,
   });
 
@@ -17,22 +19,33 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final TextEditingController _idCtrl = TextEditingController(text: 'aarav.kapoor@younme.love');
-  final TextEditingController _pwCtrl = TextEditingController(text: 'password123');
+  final TextEditingController _idCtrl = TextEditingController();
+  final TextEditingController _pwCtrl = TextEditingController();
   bool _showPw = false;
-  bool _remember = true;
-  String _errorMessage = '';
   bool _isSubmitting = false;
-
-  // 3-Step Forgot Password Flow (0 = Login, 1 = Identifier, 2 = 6-digit OTP, 3 = New Password)
   int _recoveryStep = 0;
+  bool _recoveryUsePhone = false; // false = Email (default), true = Phone
   final TextEditingController _recIdCtrl = TextEditingController();
-  final List<TextEditingController> _otpCtrls = List.generate(6, (_) => TextEditingController());
+  final List<TextEditingController> _otpCtrls =
+      List.generate(6, (_) => TextEditingController());
   final TextEditingController _newPwCtrl = TextEditingController();
   final TextEditingController _confirmPwCtrl = TextEditingController();
   bool _showNewPw = false;
   bool _showConfirmPw = false;
-  // int _otpCountdown = 45;
+
+  // Rate Limiting & Timers
+  int _resendCooldown = 30;
+  int _resendAttempts = 0;
+  bool _isLockedOut = false;
+  DateTime? _lockoutExpiry;
+
+  Future<void> showSystemGoogleAccounts(
+    BuildContext context, {
+    required Function(String) onAccountSelected,
+  }) async {
+    // Temporary implementation or placeholder
+    onAccountSelected('Enter email or mobile number');
+  }
 
   @override
   void dispose() {
@@ -47,26 +60,58 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    setState(() => _errorMessage = '');
-    final id = _idCtrl.text.trim();
+  void _handleLogin() async {
+    setState(() => _isSubmitting = true);
+    final input = _idCtrl.text.trim();
     final pw = _pwCtrl.text;
-    if (id.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your Email or Phone Number.');
-      return;
-    }
-    if (pw.length < 6) {
-      setState(() => _errorMessage = 'Password must be at least 6 characters.');
+
+    if (input.isEmpty || pw.isEmpty) {
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter your Email or Phone and Password.')),
+      );
       return;
     }
 
-    setState(() => _isSubmitting = true);
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        widget.onLogin?.call(id, pw);
+    try {
+      String emailToUse = input;
+
+      // If input is a phone number, fetch the correct email from app_users
+      if (!input.contains('@')) {
+        final userRecord = await Supabase.instance.client
+            .from('app_users')
+            .select('email')
+            .eq('phone_number', input)
+            .maybeSingle();
+
+        if (userRecord == null || userRecord['email'] == null) {
+          throw Exception('No account found for this phone number.');
+        }
+        emailToUse = userRecord['email'].toString();
       }
-    });
+
+      final res = await Supabase.instance.client.auth.signInWithPassword(
+        email: emailToUse,
+        password: pw,
+      );
+
+      if (res.session != null && mounted) {
+        setState(() => _isSubmitting = false);
+        Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+          MaterialPageRoute(
+              builder: (_) => const MainShellScreen(showStreakOnEntry: true)),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      setState(() => _isSubmitting = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Login failed: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -89,7 +134,8 @@ class _SignInScreenState extends State<SignInScreen> {
             children: [
               // Top Bar: < Back Button + Header Title
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
                     GestureDetector(
@@ -97,7 +143,11 @@ class _SignInScreenState extends State<SignInScreen> {
                         if (_recoveryStep > 0) {
                           setState(() => _recoveryStep = 0);
                         } else {
-                          widget.onBack?.call();
+                          if (Navigator.canPop(context)) {
+                            Navigator.of(context).pop();
+                          } else {
+                            widget.onBack?.call();
+                          }
                         }
                       },
                       child: Container(
@@ -117,7 +167,9 @@ class _SignInScreenState extends State<SignInScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      _recoveryStep == 0 ? 'YOUNME SIGN IN' : 'PASSWORD RECOVERY',
+                      _recoveryStep == 0
+                          ? 'YOUNME SIGN IN'
+                          : 'PASSWORD RECOVERY',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -131,7 +183,8 @@ class _SignInScreenState extends State<SignInScreen> {
 
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                   child: _recoveryStep == 0
                       ? _buildLoginForm()
                       : _buildRecoveryFlow(),
@@ -164,39 +217,15 @@ class _SignInScreenState extends State<SignInScreen> {
           style: TextStyle(fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
         ),
         const SizedBox(height: 24),
-
-        if (_errorMessage.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              color: const Color(0x33EF4444),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x80EF4444)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.error_outline, size: 16, color: Color(0xFFF87171)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _errorMessage,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFFCA5A5)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-        // ✉️ Email or Phone Number Label & Input
         const Row(
           children: [
             Icon(Icons.mail_outline, size: 14, color: Color(0xFFFF8DA1)),
             SizedBox(width: 6),
-            Text(
-              'Email or Phone Number',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFFF8DA1)),
-            ),
+            Text('Email or Phone Number',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFFF8DA1))),
           ],
         ),
         const SizedBox(height: 8),
@@ -220,16 +249,15 @@ class _SignInScreenState extends State<SignInScreen> {
           ),
         ),
         const SizedBox(height: 18),
-
-        // 🔒 Password Label & Input
         const Row(
           children: [
             Icon(Icons.lock_outline, size: 14, color: Color(0xFFFF8DA1)),
             SizedBox(width: 6),
-            Text(
-              'Password',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFFF8DA1)),
-            ),
+            Text('Password',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFFF8DA1))),
           ],
         ),
         const SizedBox(height: 8),
@@ -252,67 +280,35 @@ class _SignInScreenState extends State<SignInScreen> {
                   decoration: const InputDecoration(
                     border: InputBorder.none,
                     hintText: '••••••••',
-                    hintStyle: TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
+                    hintStyle:
+                        TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
                   ),
                 ),
               ),
               GestureDetector(
                 onTap: () => setState(() => _showPw = !_showPw),
-                child: Icon(
-                  _showPw ? Icons.visibility : Icons.visibility_off,
-                  size: 18,
-                  color: const Color(0xFFFF8DA1),
-                ),
+                child: Icon(_showPw ? Icons.visibility : Icons.visibility_off,
+                    size: 18, color: const Color(0xFFFF8DA1)),
               ),
             ],
           ),
         ),
-
-        // Forgot password button (right-aligned)
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: () => setState(() {
               _recoveryStep = 1;
+              _recoveryUsePhone = false; // Default to Email
               _recIdCtrl.text = _idCtrl.text;
             }),
-            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 4)),
-            child: const Text(
-              'Forgot Password?',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFFF8DA1),
-              ),
-            ),
+            child: const Text('Forgot Password?',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFFF8DA1))),
           ),
         ),
-
-        // Remember me row
-        Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Checkbox(
-                value: _remember,
-                activeColor: const Color(0xFFFF4D88),
-                checkColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                side: const BorderSide(color: Color(0x80FF8DA1)),
-                onChanged: (v) => setState(() => _remember = v ?? true),
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              'Remember me on this device',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFFE2C0CE)),
-            ),
-          ],
-        ),
         const SizedBox(height: 20),
-
-        // Sign in button
         GestureDetector(
           onTap: _isSubmitting ? null : _handleLogin,
           child: Container(
@@ -320,156 +316,69 @@ class _SignInScreenState extends State<SignInScreen> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               gradient: const LinearGradient(
-                colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)],
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x66FF4D88),
-                  blurRadius: 20,
-                  offset: Offset(0, 8),
-                ),
-              ],
+                  colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)]),
             ),
             alignment: Alignment.center,
-            child: _isSubmitting
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                  )
-                : const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Sign in to YoUnMe',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward, size: 17, color: Colors.white),
-                    ],
-                  ),
+            child: const Text('Sign in to YoUnMe',
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white)),
           ),
         ),
-        const SizedBox(height: 24),
-
-        // OR CONTINUE WITH divider
-        Row(
-          children: [
-            Expanded(child: Container(height: 1, color: const Color(0x26FF8DA1))),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                'OR CONTINUE WITH',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFE2C0CE)),
-              ),
-            ),
-            Expanded(child: Container(height: 1, color: const Color(0x26FF8DA1))),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // Google & Apple buttons side by side
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0x3D2B091C),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0x38FF8DA1)),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.g_mobiledata, size: 24, color: Colors.white),
-                    SizedBox(width: 4),
-                    Text(
-                      'Google',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: const Color(0x3D2B091C),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0x38FF8DA1)),
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.apple, size: 20, color: Colors.white),
-                    SizedBox(width: 6),
-                    Text(
-                      'Apple',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-
-        // Don't have an account? Create Account
-        Center(
-          child: GestureDetector(
-            onTap: widget.onGoToSignUp,
-            child: RichText(
-              text: const TextSpan(
-                children: [
-                  TextSpan(
-                    text: "Don't have an account? ",
-                    style: TextStyle(fontSize: 13, color: Color(0xFFE2C0CE)),
-                  ),
-                  TextSpan(
-                    text: 'Create Account',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFFF8DA1),
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
       ],
     );
   }
 
-  // 3-Step Password Recovery UI
   Widget _buildRecoveryFlow() {
+    // Check if lockout active
+    if (_isLockedOut && _lockoutExpiry != null) {
+      if (DateTime.now().isBefore(_lockoutExpiry!)) {
+        final remaining = _lockoutExpiry!.difference(DateTime.now()).inMinutes;
+        return Column(
+          children: [
+            const SizedBox(height: 40),
+            const Icon(Icons.lock_clock, size: 64, color: Color(0xFFFF8DA1)),
+            const SizedBox(height: 20),
+            const Text('Too Many Requests',
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white)),
+            const SizedBox(height: 10),
+            Text(
+                'You have exceeded the maximum resend attempts. Please try again in $remaining minutes.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFFE2C0CE))),
+          ],
+        );
+      } else {
+        setState(() {
+          _isLockedOut = false;
+          _resendAttempts = 0;
+        });
+      }
+    }
+
     if (_recoveryStep == 1) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          const Text(
-            'Reset Password 🔑',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
-          ),
+          const Text('Reset Password 🔑',
+              style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white)),
           const SizedBox(height: 6),
-          const Text(
-            'Step 1 of 3: Enter your registered Email or Phone number to receive a 6-digit recovery OTP.',
-            style: TextStyle(fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
+          Text(
+            _recoveryUsePhone
+                ? 'Step 1 of 3: Enter your registered Mobile Number to receive a 6-digit recovery OTP.'
+                : 'Step 1 of 3: Enter your registered Email to receive a 6-digit recovery OTP.',
+            style: const TextStyle(
+                fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
           ),
           const SizedBox(height: 24),
-
           Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -481,34 +390,103 @@ class _SignInScreenState extends State<SignInScreen> {
             alignment: Alignment.centerLeft,
             child: TextField(
               controller: _recIdCtrl,
+              keyboardType: _recoveryUsePhone
+                  ? TextInputType.phone
+                  : TextInputType.emailAddress,
               style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: 'Email or Phone Number',
-                hintStyle: TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
+                hintText: _recoveryUsePhone
+                    ? 'Registered Mobile Number'
+                    : 'Registered Email Address',
+                hintStyle:
+                    const TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() {
+                _recoveryUsePhone = !_recoveryUsePhone;
+                _recIdCtrl.clear();
+              }),
+              child: Text(
+                _recoveryUsePhone
+                    ? 'Use email address instead'
+                    : 'Use mobile number instead',
+                style: const TextStyle(
+                    color: Color(0xFFFF8DA1),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13),
               ),
             ),
           ),
           const SizedBox(height: 20),
-
           GestureDetector(
-            onTap: () {
-              if (_recIdCtrl.text.trim().isEmpty) return;
-              setState(() => _recoveryStep = 2);
+            onTap: () async {
+              final input = _recIdCtrl.text.trim();
+              if (input.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Please enter your credential.')));
+                return;
+              }
+
+              try {
+                // Validate whether account exists in app_users first
+                final query = _recoveryUsePhone
+                    ? Supabase.instance.client
+                        .from('app_users')
+                        .select()
+                        .eq('phone_number', input)
+                    : Supabase.instance.client
+                        .from('app_users')
+                        .select()
+                        .eq('email', input);
+
+                final result = await query.maybeSingle();
+                if (result == null) {
+                  throw Exception(
+                      'No account found for this ${_recoveryUsePhone ? 'mobile number' : 'email'}.');
+                }
+
+                if (_recoveryUsePhone) {
+                  await Supabase.instance.client.auth
+                      .signInWithOtp(phone: '+91$input');
+                } else {
+                  await Supabase.instance.client.auth
+                      .resetPasswordForEmail(input);
+                }
+
+                if (mounted) {
+                  setState(() => _recoveryStep = 2);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text('6-digit recovery code sent to $input')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Account validation error: $e')),
+                  );
+                }
+              }
             },
             child: Container(
               height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)],
-                ),
+                    colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)]),
               ),
               alignment: Alignment.center,
-              child: const Text(
-                'Send Verification Code →',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
-              ),
+              child: const Text('Send Verification Code →',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
             ),
           ),
         ],
@@ -518,18 +496,18 @@ class _SignInScreenState extends State<SignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          const Text(
-            'Enter 6-Digit OTP 🛡️',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
-          ),
+          const Text('Enter 6-Digit OTP 🛡️',
+              style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white)),
           const SizedBox(height: 6),
           Text(
-            'Step 2 of 3: Code sent to ${_recIdCtrl.text}. Enter the 6 digits below.',
-            style: const TextStyle(fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
+            'Step 2 of 3: We have sent a confirmation 6-digit verification code to ${_recoveryUsePhone ? 'mobile' : 'email'} (${_recIdCtrl.text}). It expires in 10 minutes.',
+            style: const TextStyle(
+                fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
           ),
           const SizedBox(height: 24),
-
-          // 6 OTP boxes
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(6, (idx) {
@@ -547,11 +525,12 @@ class _SignInScreenState extends State<SignInScreen> {
                   textAlign: TextAlign.center,
                   keyboardType: TextInputType.number,
                   maxLength: 1,
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
                   decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    counterText: '',
-                  ),
+                      border: InputBorder.none, counterText: ''),
                   onChanged: (val) {
                     if (val.isNotEmpty && idx < 5) {
                       FocusScope.of(context).nextFocus();
@@ -562,22 +541,100 @@ class _SignInScreenState extends State<SignInScreen> {
             }),
           ),
           const SizedBox(height: 20),
-
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Resend available in 0:$_resendCooldown s',
+                  style:
+                      const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+              TextButton(
+                onPressed: _resendCooldown > 0
+                    ? null
+                    : () async {
+                        if (_resendAttempts >= 3) {
+                          setState(() {
+                            _isLockedOut = true;
+                            _lockoutExpiry =
+                                DateTime.now().add(const Duration(hours: 1));
+                          });
+                          return;
+                        }
+                        setState(() {
+                          _resendAttempts++;
+                          _resendCooldown = 30;
+                        });
+                        // Resend code logic
+                        try {
+                          if (_recoveryUsePhone) {
+                            await Supabase.instance.client.auth.signInWithOtp(
+                                phone: '+91${_recIdCtrl.text.trim()}');
+                          } else {
+                            await Supabase.instance.client.auth
+                                .resetPasswordForEmail(_recIdCtrl.text.trim());
+                          }
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content:
+                                        Text('New verification code sent!')));
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Resend failed: $e')));
+                          }
+                        }
+                      },
+                child: const Text('Resend Code',
+                    style: TextStyle(
+                        color: Color(0xFFFF8DA1), fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
           GestureDetector(
-            onTap: () => setState(() => _recoveryStep = 3),
+            onTap: () async {
+              final otpCode = _otpCtrls.map((c) => c.text.trim()).join();
+              if (otpCode.length < 6) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Please enter all 6 digits of the OTP.')));
+                return;
+              }
+              try {
+                if (_recoveryUsePhone) {
+                  await Supabase.instance.client.auth.verifyOTP(
+                    phone: '+91${_recIdCtrl.text.trim()}',
+                    token: otpCode,
+                    type: OtpType.recovery,
+                  );
+                } else {
+                  await Supabase.instance.client.auth.verifyOTP(
+                    email: _recIdCtrl.text.trim(),
+                    token: otpCode,
+                    type: OtpType.recovery,
+                  );
+                }
+                if (mounted) setState(() => _recoveryStep = 3);
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Invalid or expired OTP: $e')));
+                }
+              }
+            },
             child: Container(
               height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)],
-                ),
+                    colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)]),
               ),
               alignment: Alignment.center,
-              child: const Text(
-                'Verify & Proceed →',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
-              ),
+              child: const Text('Verify & Proceed →',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
             ),
           ),
         ],
@@ -587,17 +644,17 @@ class _SignInScreenState extends State<SignInScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          const Text(
-            'Create New Password 🔒',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
-          ),
+          const Text('Create New Password 🔒',
+              style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white)),
           const SizedBox(height: 6),
           const Text(
-            'Step 3 of 3: Choose a strong password with at least 6 characters.',
-            style: TextStyle(fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4),
-          ),
+              'Step 3 of 3: Choose a strong password different from your old password.',
+              style: TextStyle(
+                  fontSize: 13, color: Color(0xFFE2C0CE), height: 1.4)),
           const SizedBox(height: 20),
-
           Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -614,16 +671,19 @@ class _SignInScreenState extends State<SignInScreen> {
               decoration: InputDecoration(
                 border: InputBorder.none,
                 hintText: 'New Password',
-                hintStyle: const TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
+                hintStyle:
+                    const TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
                 suffixIcon: IconButton(
-                  icon: Icon(_showNewPw ? Icons.visibility : Icons.visibility_off, color: const Color(0xFFFF8DA1), size: 18),
+                  icon: Icon(
+                      _showNewPw ? Icons.visibility : Icons.visibility_off,
+                      color: const Color(0xFFFF8DA1),
+                      size: 18),
                   onPressed: () => setState(() => _showNewPw = !_showNewPw),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 12),
-
           Container(
             height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -640,34 +700,69 @@ class _SignInScreenState extends State<SignInScreen> {
               decoration: InputDecoration(
                 border: InputBorder.none,
                 hintText: 'Confirm New Password',
-                hintStyle: const TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
+                hintStyle:
+                    const TextStyle(color: Color(0x66FF8DA1), fontSize: 13),
                 suffixIcon: IconButton(
-                  icon: Icon(_showConfirmPw ? Icons.visibility : Icons.visibility_off, color: const Color(0xFFFF8DA1), size: 18),
-                  onPressed: () => setState(() => _showConfirmPw = !_showConfirmPw),
+                  icon: Icon(
+                      _showConfirmPw ? Icons.visibility : Icons.visibility_off,
+                      color: const Color(0xFFFF8DA1),
+                      size: 18),
+                  onPressed: () =>
+                      setState(() => _showConfirmPw = !_showConfirmPw),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 20),
-
           GestureDetector(
-            onTap: () {
-              setState(() => _recoveryStep = 0);
-              widget.onLogin?.call(_recIdCtrl.text, _newPwCtrl.text);
+            onTap: () async {
+              final newPw = _newPwCtrl.text;
+              final confirmPw = _confirmPwCtrl.text;
+
+              if (newPw.length < 6) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content:
+                        Text('Password must be at least 6 characters long.')));
+                return;
+              }
+              if (newPw != confirmPw) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Passwords do not match!')));
+                return;
+              }
+
+              try {
+                // Update user password in Supabase Auth
+                await Supabase.instance.client.auth
+                    .updateUser(UserAttributes(password: newPw));
+                if (mounted) {
+                  setState(() => _recoveryStep = 0);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text(
+                            'Password updated successfully! Please sign in with your new password.')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Failed to update password: $e')));
+                }
+              }
             },
             child: Container(
               height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
-                  colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)],
-                ),
+                    colors: [Color(0xFFFF8DA1), Color(0xFFFF4D88)]),
               ),
               alignment: Alignment.center,
-              child: const Text(
-                'Save Password & Sign In →',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.white),
-              ),
+              child: const Text('Save Password & Sign In →',
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
             ),
           ),
         ],

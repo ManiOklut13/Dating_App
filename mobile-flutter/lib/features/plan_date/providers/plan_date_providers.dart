@@ -10,9 +10,9 @@ import '../models/memory_model.dart';
 import '../repository/plan_date_repository.dart';
 
 // ── Repository provider ────────────────────────────────────────────────────────
-final planDateRepositoryProvider = Provider<PlanDateRepository>(
-  (_) => MockPlanDateRepository(),
-);
+final planDateRepositoryProvider = Provider<PlanDateRepository>((ref) {
+  return SupabasePlanDateRepository();
+});
 
 // ── Date type list provider ────────────────────────────────────────────────────
 final dateTypesProvider =
@@ -117,7 +117,8 @@ class PlanDateFormState {
       partnerId: clearPartner ? null : (partnerId ?? this.partnerId),
       partnerName: clearPartner ? null : (partnerName ?? this.partnerName),
       isPartnerOnline: isPartnerOnline ?? this.isPartnerOnline,
-      partnerAvatar: clearPartner ? null : (partnerAvatar ?? this.partnerAvatar),
+      partnerAvatar:
+          clearPartner ? null : (partnerAvatar ?? this.partnerAvatar),
       dateTypeId: clearDateType ? null : (dateTypeId ?? this.dateTypeId),
       selectedDate: clearDate ? null : (selectedDate ?? this.selectedDate),
       selectedHour: selectedHour ?? this.selectedHour,
@@ -188,8 +189,8 @@ class PlanDateFormNotifier extends StateNotifier<PlanDateFormState> {
 
   void setDateType(String id) => state = state.copyWith(dateTypeId: id);
 
-  void setDate(DateTime date) =>
-      state = state.copyWith(selectedDate: DateTime(date.year, date.month, date.day));
+  void setDate(DateTime date) => state =
+      state.copyWith(selectedDate: DateTime(date.year, date.month, date.day));
 
   void setHour(int h) => state = state.copyWith(selectedHour: h);
   void setMinute(int m) => state = state.copyWith(selectedMinute: m);
@@ -205,7 +206,8 @@ class PlanDateFormNotifier extends StateNotifier<PlanDateFormState> {
     if (next >= 15) state = state.copyWith(durationMin: next);
   }
 
-  void setDuration(int min) => state = state.copyWith(durationMin: min.clamp(15, 240));
+  void setDuration(int min) =>
+      state = state.copyWith(durationMin: min.clamp(15, 240));
 
   void addTodo(String text) {
     if (text.trim().isEmpty) return;
@@ -226,7 +228,8 @@ class PlanDateFormNotifier extends StateNotifier<PlanDateFormState> {
   }
 
   void deleteTodo(String id) {
-    state = state.copyWith(todos: state.todos.where((t) => t.id != id).toList());
+    state =
+        state.copyWith(todos: state.todos.where((t) => t.id != id).toList());
   }
 
   void setTodoEditMode(bool v) => state = state.copyWith(todoEditMode: v);
@@ -234,18 +237,20 @@ class PlanDateFormNotifier extends StateNotifier<PlanDateFormState> {
   void setSplit(int proposerPct) =>
       state = state.copyWith(splitProposerPct: proposerPct.clamp(0, 100));
 
-  void setProposalNote(String note) =>
-      state = state.copyWith(proposalNote: note.length > 200 ? note.substring(0, 200) : note);
+  void setProposalNote(String note) => state = state.copyWith(
+      proposalNote: note.length > 200 ? note.substring(0, 200) : note);
 
-  void setPartnerNote(String note) =>
-      state = state.copyWith(partnerNote: note.length > 200 ? note.substring(0, 200) : note);
+  void setPartnerNote(String note) => state = state.copyWith(
+      partnerNote: note.length > 200 ? note.substring(0, 200) : note);
 
   void setDressCode(String? code) =>
       state = state.copyWith(dressCode: code, clearDressCode: code == null);
 
   void setDressNote(String note) => state = state.copyWith(dressNote: note);
-  void setPartnerDressNote(String note) => state = state.copyWith(partnerDressNote: note);
-  void setDressCodeEditMode(bool v) => state = state.copyWith(dressCodeEditMode: v);
+  void setPartnerDressNote(String note) =>
+      state = state.copyWith(partnerDressNote: note);
+  void setDressCodeEditMode(bool v) =>
+      state = state.copyWith(dressCodeEditMode: v);
 
   void setMeetupSpot(DateSpot spot) => state = state.copyWith(meetupSpot: spot);
   void clearMeetupSpot() => state = state.copyWith(clearMeetupSpot: true);
@@ -262,7 +267,8 @@ class PlanDateFormNotifier extends StateNotifier<PlanDateFormState> {
         typeId: state.dateTypeId!,
         startAt: state.startDateTime,
         durationMin: state.durationMin,
-        notes: DateNotes(proposal: state.proposalNote, partner: state.partnerNote),
+        notes:
+            DateNotes(proposal: state.proposalNote, partner: state.partnerNote),
         dressCode: state.dressCode,
         spot: state.meetupSpot,
         todos: state.todos,
@@ -300,7 +306,8 @@ class PlaceSearchNotifier extends StateNotifier<AsyncValue<List<DateSpot>>> {
       state = const AsyncValue.data([]);
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 300), () => _doSearch(query));
+    _debounce =
+        Timer(const Duration(milliseconds: 300), () => _doSearch(query));
   }
 
   Future<void> _doSearch(String query) async {
@@ -367,10 +374,11 @@ class MemoryFormNotifier extends StateNotifier<Memory> {
         photoPaths: state.photoPaths.where((p) => p != path).toList());
   }
 
-  void setNote(String note) =>
-      state = state.copyWith(note: note.length > 200 ? note.substring(0, 200) : note);
+  void setNote(String note) => state =
+      state.copyWith(note: note.length > 200 ? note.substring(0, 200) : note);
 
-  void setSharedWithPartner(bool v) => state = state.copyWith(sharedWithPartner: v);
+  void setSharedWithPartner(bool v) =>
+      state = state.copyWith(sharedWithPartner: v);
 
   Future<Memory?> save() async {
     try {
