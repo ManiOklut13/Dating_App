@@ -44,7 +44,6 @@ abstract final class PDColors {
   // Safety tip
   static const Color safetyBg  = Color(0xFF1A1226);
   static const Color safetyBorder = Color(0xFF2B2236);
-
   // Chooser and planner accents
   static const Color chooserCard = Color(0xFF121212);
   static const Color chooserBorder = Color(0xFF3A2C2E);

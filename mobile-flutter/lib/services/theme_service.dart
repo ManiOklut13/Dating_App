@@ -7,10 +7,13 @@ class AppColors {
 
   // Core brand accents
   static const Color flamePink = Color(0xFFFF2D55);
+  static const Color flameHotPink = Color(0xFFFF4D79);
+  static const Color flameSunset = Color(0xFFFF7A59);
   static const Color flamePurple = Color(0xFF9B51E0);
   static const Color cyanAccent = Color(0xFF00E5FF);
   static const Color goldAccent = Color(0xFFFFD700);
   static const Color onlineGreen = Color(0xFF00E676);
+  static const Color rubyPink = Color(0xFFFF2A6D);
   static const Color offlineGrey = Color(0xFF8E8E93);
   static const Color errorRed = Color(0xFFFF4757);
 
@@ -39,6 +42,12 @@ class AppColors {
   // Brand Gradients
   static const LinearGradient flameGradient = LinearGradient(
     colors: [Color(0xFFFF2D55), Color(0xFFFF6B8B), Color(0xFF9B51E0)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  static const LinearGradient logoTypographyGradient = LinearGradient(
+    colors: [Color(0xFFFF2A6D), Color(0xFFD81B60), Color(0xFF791E60)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../data/profiles_data.dart';
 import '../../models/chat_profile_models.dart';

@@ -61,6 +61,14 @@ class AppDataService extends ChangeNotifier {
     notifyListeners();
   }
 
+  ChatConversationModel? getConversation(String id) {
+    try {
+      return _conversations.firstWhere((c) => c.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   void markAsRead(String conversationId) {
     _conversations = _conversations.map((c) {
       if (c.id == conversationId) {

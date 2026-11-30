@@ -171,7 +171,6 @@ class _AfterTheDateScreenState extends State<AfterTheDateScreen> {
       backgroundColor: _ADColors.bg,
       body: Container(
         decoration: const BoxDecoration(
-          color: _ADColors.bg,
           gradient: RadialGradient(
             center: Alignment(0.85, -0.9),
             radius: 1.3,
@@ -373,8 +372,8 @@ class _AfterTheDateScreenState extends State<AfterTheDateScreen> {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: isActive ? _ADColors.pink : Colors.transparent,
             gradient: isActive ? _ADColors.buttonGradient : null,
+            color: isActive ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(

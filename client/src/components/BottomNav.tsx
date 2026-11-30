@@ -10,8 +10,9 @@ interface BottomNavProps {
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   setActiveTab,
-  unreadCount = 4,
+  unreadCount = 0,
 }) => {
+  // STRICTLY 4 TABS: Home, Connect, Chat, Profile
   const navItems = [
     { id: 'discovery', label: 'Home', icon: Flame },
     { id: 'connect', label: 'Connect', icon: Heart },
@@ -25,22 +26,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       className="bottom-nav"
       aria-label="Bottom Navigation"
       style={{
-        position: 'fixed',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        zIndex: 50,
-        background: 'var(--bg-nav)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        borderTop: '1px solid var(--surface-strong)',
-        boxShadow: '0 -4px 20px rgba(0, 0, 0, 0.5)',
+        height: '60px',
+        backgroundColor: '#111318',
+        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-around',
-        padding: '8px 16px max(8px, env(safe-area-inset-bottom))',
-        maxWidth: '800px',
-        margin: '0 auto',
+        zIndex: 50,
+        position: 'relative',
+        boxSizing: 'border-box',
       }}
     >
       {navItems.map((item) => {
@@ -52,64 +46,64 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <button
             key={item.id}
             id={`nav-btn-${item.id}`}
+            type="button"
             onClick={() => setActiveTab(item.id)}
             style={{
-              position: 'relative',
+              flex: 1,
+              height: '100%',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
+              gap: '3px',
               background: 'transparent',
               border: 'none',
-              padding: '6px 16px',
-              borderRadius: 'var(--radius-md)',
               cursor: 'pointer',
-              color: isActive ? '#ffffff' : 'var(--text-secondary)',
-              transition: 'all var(--transition-fast)',
-              outline: 'none',
+              color: isActive ? '#f8fafc' : '#94a3b8',
+              position: 'relative',
+              padding: '6px 0',
+              transition: 'all 0.15s ease',
             }}
           >
-            <div
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                background: isActive ? 'var(--gradient-flame)' : 'transparent',
-                boxShadow: isActive ? 'var(--shadow-glow)' : 'none',
-                transition: 'all var(--transition-fast)',
-              }}
-            >
-              <Icon
-                size={isActive ? 18 : 20}
-                color={isActive ? '#ffffff' : 'var(--text-secondary)'}
-                strokeWidth={isActive ? 2.5 : 2}
+            {/* Top Indicator Line */}
+            {isActive && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  width: '24px',
+                  height: '2.5px',
+                  borderRadius: '0 0 2px 2px',
+                  background: '#f43f5e',
+                }}
               />
+            )}
 
-              {/* Unread Message Badge */}
+            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon
+                size={19}
+                color={isActive ? '#f43f5e' : '#94a3b8'}
+                strokeWidth={isActive ? 2.3 : 1.8}
+              />
               {hasBadge && (
                 <span
                   id="chats-unread-badge"
                   style={{
                     position: 'absolute',
-                    top: '-3px',
-                    right: '-6px',
+                    top: '-5px',
+                    right: '-8px',
                     background: '#ff2d55',
-                    color: 'var(--text-primary)',
-                    fontSize: '10px',
+                    color: '#ffffff',
+                    fontSize: '9px',
                     fontWeight: 800,
-                    minWidth: '16px',
-                    height: '16px',
-                    borderRadius: 'var(--radius-full)',
+                    minWidth: '15px',
+                    height: '15px',
+                    borderRadius: '999px',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     padding: '0 4px',
-                    border: '2px solid var(--bg-dark)',
-                    boxShadow: '0 0 10px rgba(255, 45, 85, 0.8)',
+                    border: '1.5px solid #111318',
                   }}
                 >
                   {item.badge}
@@ -121,9 +115,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               style={{
                 fontSize: '11px',
                 fontWeight: isActive ? 700 : 500,
-                marginTop: '3px',
-                color: isActive ? '#ffffff' : 'var(--text-muted)',
-                letterSpacing: '-0.2px',
+                color: isActive ? '#f8fafc' : '#94a3b8',
+                letterSpacing: '-0.1px',
               }}
             >
               {item.label}

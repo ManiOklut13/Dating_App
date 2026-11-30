@@ -13,10 +13,15 @@ import { SafetyModals } from '../modules/chat/SafetyModals';
 
 interface ChatTabProps {
   selectedConvId?: string;
+  initialDraft?: string;
   onStartCall: (calleeId: string, name: string, avatar: string) => void;
   onOpenCalls?: () => void;
   /** Notifies the shell whether a full-screen conversation is currently open. */
   onConversationOpenChange?: (open: boolean) => void;
+  onOpenChat?: (convId: string) => void;
+  onBack?: () => void;
+  onOpenStore?: () => void;
+  onGoToConnect?: () => void;
 }
 
 const ChatMainContent: React.FC<{
@@ -30,18 +35,15 @@ const ChatMainContent: React.FC<{
     activeConversation,
     activeMessages,
   } = useChat();
-
-  /** Whether the Chat Details screen is open on top of the conversation */
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-  // If a deep link / external prop passed selectedConvId, select it
   useEffect(() => {
     if (initialConvId) {
       setSelectedConvId(initialConvId);
     }
-  }, [initialConvId, setSelectedConvId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialConvId]);
 
-  // Close details when conversation changes
   useEffect(() => {
     setIsDetailsOpen(false);
   }, [selectedConvId]);
