@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
 import '../../models/chat_profile_models.dart';
 import '../../services/app_data_service.dart';
+import '../../services/theme_provider.dart';
 import '../../services/theme_service.dart';
 import '../chat/individual_chat_screen.dart';
 import 'edit_profile_modal.dart';
@@ -22,6 +23,24 @@ class ProfileTabScreen extends StatefulWidget {
 class _ProfileTabScreenState extends State<ProfileTabScreen> {
   ProfileDetails _details = ProfileDetails.defaults;
   bool _progressExpanded = false;
+  bool _themeRestored = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_themeRestored) return;
+    _themeRestored = true;
+    _restoreStoredTheme();
+  }
+
+  Future<void> _restoreStoredTheme() async {
+    final storedMode = await ProfileThemePreference.read();
+    if (!mounted || storedMode == null) return;
+    final themeProvider = YoUnMeThemeScope.of(context);
+    if (themeProvider.themeMode != storedMode) {
+      themeProvider.setThemeMode(storedMode);
+    }
+  }
 
   // ── Actions ────────────────────────────────────────────────────────────
   void _openEditProfile(BuildContext context, UserProfileModel profile) {
@@ -115,8 +134,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                   itemBuilder: (_, i) {
                     final match = matches[i];
                     return ListTile(
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 4),
                       leading: Container(
                         width: 46,
                         height: 46,
@@ -255,14 +274,15 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                         children: options.map((interest) {
                           final isSelected = selected.contains(interest);
                           return GestureDetector(
-                            onTap: () =>
-                                AppDataService.instance.toggleInterest(interest),
+                            onTap: () => AppDataService.instance
+                                .toggleInterest(interest),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 13, vertical: 8),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? ProfilePalette.pink.withValues(alpha: 0.16)
+                                    ? ProfilePalette.pink
+                                        .withValues(alpha: 0.16)
                                     : theme.bgElevated,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
@@ -330,7 +350,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             ),
             decoration: BoxDecoration(
               color: theme.bgSurface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border.all(color: theme.borderSubtle),
             ),
             child: SafeArea(
@@ -381,8 +402,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                                 selected: _details.lookingFor == option,
                                 color: ProfilePalette.pink,
                                 theme: theme,
-                                onTap: () =>
-                                    update(_details.copyWith(lookingFor: option)),
+                                onTap: () => update(
+                                    _details.copyWith(lookingFor: option)),
                               ))
                           .toList(),
                     ),
@@ -427,7 +448,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                       divisions: 42,
                       activeColor: ProfilePalette.gold,
                       inactiveColor: theme.borderSubtle,
-                      labels: RangeLabels('${_details.minAge}', '${_details.maxAge}'),
+                      labels: RangeLabels(
+                          '${_details.minAge}', '${_details.maxAge}'),
                       onChanged: (values) => update(
                         _details.copyWith(
                           minAge: values.start.round(),
@@ -505,7 +527,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
             ),
             decoration: BoxDecoration(
               color: theme.bgSurface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border.all(color: theme.borderSubtle),
             ),
             child: SafeArea(
@@ -563,8 +586,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                             } else {
                               next.add(activity);
                             }
-                            setSheetState(
-                                () => _details = _details.copyWith(activities: next));
+                            setSheetState(() =>
+                                _details = _details.copyWith(activities: next));
                             setState(() {});
                           },
                         );
@@ -673,7 +696,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.28),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                  border:
+                      Border.all(color: Colors.white.withValues(alpha: 0.35)),
                 ),
                 child: const Icon(
                   Icons.settings_outlined,
@@ -813,7 +837,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFF1B3FA0).withValues(alpha: 0.9),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF5C8CFF).withValues(alpha: 0.5)),
+        border:
+            Border.all(color: const Color(0xFF5C8CFF).withValues(alpha: 0.5)),
       ),
       child: const Row(
         mainAxisSize: MainAxisSize.min,
@@ -933,7 +958,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
       ),
       _ProgressCheck(
         title: 'Set your dating & discovery preferences',
-        done: _details.lookingFor.isNotEmpty && _details.interestedIn.isNotEmpty,
+        done:
+            _details.lookingFor.isNotEmpty && _details.interestedIn.isNotEmpty,
         icon: Icons.tune,
         onTap: () => _showPreferencesSheet(context),
       ),
@@ -969,7 +995,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
         content: Text(
           'Your face and voice scan is complete. Your profile shows the blue '
           'verified badge to matches.',
-          style: TextStyle(fontSize: 13, height: 1.5, color: theme.textSecondary),
+          style:
+              TextStyle(fontSize: 13, height: 1.5, color: theme.textSecondary),
         ),
         actions: [
           TextButton(
@@ -1041,7 +1068,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
-                      color: check.done ? ProfilePalette.green : theme.textMuted,
+                      color:
+                          check.done ? ProfilePalette.green : theme.textMuted,
                     ),
                   ),
                 ],
@@ -1055,7 +1083,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
     );
   }
 
-  Widget _buildProgressCard(UserProfileModel profile, YoUnMeThemeExtension theme) {
+  Widget _buildProgressCard(
+      UserProfileModel profile, YoUnMeThemeExtension theme) {
     final checks = _progressChecks(profile);
     final completed = checks.where((c) => c.done).length;
     final percent = (completed / checks.length * 100).round();
@@ -1259,7 +1288,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
     );
   }
 
-  Widget _buildPhotoTile(String path, bool isPrimary, YoUnMeThemeExtension theme) {
+  Widget _buildPhotoTile(
+      String path, bool isPrimary, YoUnMeThemeExtension theme) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Stack(
@@ -1339,7 +1369,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                     color: ProfilePalette.pink.withValues(alpha: 0.75),
                   ),
                 ),
-                child: const Icon(Icons.add, size: 16, color: ProfilePalette.pink),
+                child:
+                    const Icon(Icons.add, size: 16, color: ProfilePalette.pink),
               ),
               const SizedBox(height: 8),
               Text(
@@ -1482,7 +1513,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   }
 
   // ── Prompt ─────────────────────────────────────────────────────────────
-  Widget _buildPromptCard(UserProfileModel profile, YoUnMeThemeExtension theme) {
+  Widget _buildPromptCard(
+      UserProfileModel profile, YoUnMeThemeExtension theme) {
     final question = profile.personalPrompt['question'] ?? 'Personal Prompt';
     final answer = profile.personalPrompt['answer'] ?? '';
 
@@ -1630,7 +1662,8 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
   }
 
   // ── Discovery preferences ──────────────────────────────────────────────
-  Widget _buildPreferencesCard(BuildContext context, YoUnMeThemeExtension theme) {
+  Widget _buildPreferencesCard(
+      BuildContext context, YoUnMeThemeExtension theme) {
     return _card(
       theme,
       child: Column(

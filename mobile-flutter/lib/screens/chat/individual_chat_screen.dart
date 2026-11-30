@@ -225,7 +225,10 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
   void _openPlanDate() {
     final conv = _conv;
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => PlanDateScreen(partner: conv)),
+      MaterialPageRoute(
+        settings: RouteSettings(name: '/plan_date/${conv.id}'),
+        builder: (_) => PlanDateScreen(partner: conv, fromChat: true),
+      ),
     );
   }
 

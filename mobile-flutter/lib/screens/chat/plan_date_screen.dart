@@ -12,11 +12,32 @@ import 'plan_date_chooser_sheet.dart';
 import 'plan_date_provider.dart';
 import 'date_proposed_screen.dart';
 
+final DateTime _plannerToday = DateTime(2026, 11, 26);
+
+bool _isPastPlanningTime(DateTime value) {
+  final now = DateTime.now();
+  if (value.year != _plannerToday.year ||
+      value.month != _plannerToday.month ||
+      value.day != _plannerToday.day) {
+    return false;
+  }
+  final current = DateTime(
+    _plannerToday.year,
+    _plannerToday.month,
+    _plannerToday.day,
+    now.hour,
+    now.minute,
+  );
+  return value.isBefore(current);
+}
+
 /// Full-screen Plan a Date planner matching Images 1-4 with full Offline Dating flow.
 class PlanDateScreen extends ConsumerStatefulWidget {
-  const PlanDateScreen({super.key, required this.partner});
+  const PlanDateScreen(
+      {super.key, required this.partner, this.fromChat = false});
 
   final ChatConversationModel partner;
+  final bool fromChat;
 
   @override
   ConsumerState<PlanDateScreen> createState() => _PlanDateScreenState();
@@ -33,7 +54,8 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
   late ChatConversationModel _partner;
   late DateTime _dateTime;
   late DateTime _month;
-  DateMode _mode = DateMode.offline; // Default to Offline mode as shown in screenshots
+  DateMode _mode =
+      DateMode.offline; // Default to Offline mode as shown in screenshots
   DateTypeOption _type = DateTypeOption.movie;
   int _duration = 60;
   late List<TodoItem> _todos;
@@ -49,8 +71,9 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
     super.initState();
     _partner = widget.partner;
     // Default to Thursday, 26 November 2026, 19:30 (7:30 PM) matching Screenshots 1, 2, 3
-    _dateTime = DateTime(2026, 11, 26, 19, 30);
-    _month = DateTime(2026, 11, 1);
+    _dateTime = DateTime(
+        _plannerToday.year, _plannerToday.month, _plannerToday.day, 19, 30);
+    _month = DateTime(_plannerToday.year, _plannerToday.month);
     _todos = defaultDateTodos(_mode, _type);
     _proposalNotesCtrl.addListener(() => setState(() {}));
     _partnerNotesCtrl.addListener(() => setState(() {}));
@@ -104,19 +127,21 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
   }
 
   void _setTimeSlot(int hour, int minute) {
-    _setDateTime(DateTime(
+    final candidate = DateTime(
       _dateTime.year,
       _dateTime.month,
       _dateTime.day,
       hour,
       minute,
-    ));
+    );
+    if (_isPastPlanningTime(candidate)) return;
+    _setDateTime(candidate);
   }
 
   void _jumpToToday() {
-    _setDate(DateTime(2026, 11, 26));
+    _setDate(_plannerToday);
     setState(() {
-      _month = DateTime(2026, 11, 1);
+      _month = DateTime(_plannerToday.year, _plannerToday.month);
     });
   }
 
@@ -224,6 +249,7 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => DateProposedScreen(
+          partner: _partner,
           partnerName: _partner.name,
           dateTitle: _type.label,
           dateTime: _dateTime,
@@ -234,6 +260,7 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
           partnerNotes: _partnerNotesCtrl.text,
           todos: List<TodoItem>.from(_todos),
           mode: _mode,
+          fromChat: widget.fromChat,
         ),
       ),
     );
@@ -590,7 +617,8 @@ class _DatePairCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFA96BFF).withValues(alpha: 0.25),
+                                color: const Color(0xFFA96BFF)
+                                    .withValues(alpha: 0.25),
                                 blurRadius: 16,
                                 offset: const Offset(-2, 4),
                               ),
@@ -726,7 +754,8 @@ class _DatePairCard extends StatelessWidget {
                           border: Border.all(color: Colors.white, width: 2.5),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFFC41E72).withValues(alpha: 0.5),
+                              color: const Color(0xFFC41E72)
+                                  .withValues(alpha: 0.5),
                               blurRadius: 14,
                               spreadRadius: 2,
                             ),
@@ -887,7 +916,9 @@ class _DateModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = mode == DateMode.offline ? 'Meet in person' : 'Video call from anywhere';
+    final hint = mode == DateMode.offline
+        ? 'Meet in person'
+        : 'Video call from anywhere';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1072,18 +1103,24 @@ class _DateTypeCarousel extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   width: 102,
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
                   decoration: BoxDecoration(
-                    color: isSelected ? const Color(0xFFD8227C) : const Color(0xFF1B1526),
+                    color: isSelected
+                        ? const Color(0xFFD8227C)
+                        : const Color(0xFF1B1526),
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFFD8227C) : const Color(0xFF2C233C),
+                      color: isSelected
+                          ? const Color(0xFFD8227C)
+                          : const Color(0xFF2C233C),
                       width: 1.2,
                     ),
                     boxShadow: isSelected
                         ? [
                             BoxShadow(
-                              color: const Color(0xFFD8227C).withValues(alpha: 0.4),
+                              color: const Color(0xFFD8227C)
+                                  .withValues(alpha: 0.4),
                               blurRadius: 14,
                               offset: const Offset(0, 4),
                             ),
@@ -1210,7 +1247,8 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0xFFE9297B), width: 1.5),
+                borderSide:
+                    const BorderSide(color: Color(0xFFE9297B), width: 1.5),
               ),
             ),
           ),
@@ -1262,9 +1300,11 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             GestureDetector(
-                              onTap: () => setState(() => _zoom = math.min(1.6, _zoom + 0.15)),
+                              onTap: () => setState(
+                                  () => _zoom = math.min(1.6, _zoom + 0.15)),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
                                 alignment: Alignment.center,
                                 child: const Icon(
                                   Icons.add,
@@ -1273,11 +1313,16 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
                                 ),
                               ),
                             ),
-                            const Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
+                            const Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: Color(0xFFE5E7EB)),
                             GestureDetector(
-                              onTap: () => setState(() => _zoom = math.max(0.7, _zoom - 0.15)),
+                              onTap: () => setState(
+                                  () => _zoom = math.max(0.7, _zoom - 0.15)),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
                                 alignment: Alignment.center,
                                 child: const Icon(
                                   Icons.remove,
@@ -1304,7 +1349,8 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFE9297B).withValues(alpha: 0.4),
+                                color: const Color(0xFFE9297B)
+                                    .withValues(alpha: 0.4),
                                 blurRadius: 10,
                                 spreadRadius: 2,
                               ),
@@ -1327,7 +1373,8 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
                     bottom: 12,
                     child: Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.95),
                           borderRadius: BorderRadius.circular(20),
@@ -1372,26 +1419,32 @@ class _MeetupSpotCardState extends State<_MeetupSpotCard> {
             runSpacing: 8,
             children: _kSpotChips.map((chip) {
               final isSelected = widget.selectedSpot == chip ||
-                  widget.searchController.text.contains(chip.replaceAll('...', ''));
+                  widget.searchController.text
+                      .contains(chip.replaceAll('...', ''));
 
               return GestureDetector(
                 onTap: () => widget.onSpotSelected(chip),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     color: const Color(0xFF130E1C),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFFE9297B) : const Color(0xFF2C233C),
+                      color: isSelected
+                          ? const Color(0xFFE9297B)
+                          : const Color(0xFF2C233C),
                       width: isSelected ? 1.4 : 1.0,
                     ),
                   ),
                   child: Text(
                     chip,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF9A91A8),
+                      color:
+                          isSelected ? Colors.white : const Color(0xFF9A91A8),
                       fontSize: 12.5,
-                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight:
+                          isSelected ? FontWeight.w800 : FontWeight.w600,
                     ),
                   ),
                 ),
@@ -1473,7 +1526,8 @@ class _MapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MapPainter oldDelegate) => oldDelegate.zoom != zoom;
+  bool shouldRepaint(covariant _MapPainter oldDelegate) =>
+      oldDelegate.zoom != zoom;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1648,16 +1702,15 @@ class _DateTimeAndPreferredTimeCard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
 
-          // C. "Preferred Time" Section
           Row(
-            children: const [
-              Icon(
+            children: [
+              const Icon(
                 Icons.access_time_rounded,
                 color: Color(0xFFD5CEE2),
                 size: 20,
               ),
-              SizedBox(width: 8),
-              Text(
+              const SizedBox(width: 8),
+              const Text(
                 'Preferred Time',
                 style: TextStyle(
                   color: Colors.white,
@@ -1666,11 +1719,24 @@ class _DateTimeAndPreferredTimeCard extends StatelessWidget {
                   letterSpacing: -0.2,
                 ),
               ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  DateFormat('h:mm a').format(dateTime),
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFF0548B),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // 3 Time Slot Pills (6:00 PM | 7:30 PM | 8:00 PM)
           Row(
             children: [
               for (int i = 0; i < _slots.length; i++) ...[
@@ -1680,6 +1746,13 @@ class _DateTimeAndPreferredTimeCard extends StatelessWidget {
                     slot: _slots[i],
                     isSelected: dateTime.hour == _slots[i].hour &&
                         dateTime.minute == _slots[i].minute,
+                    enabled: !_isPastPlanningTime(DateTime(
+                      dateTime.year,
+                      dateTime.month,
+                      dateTime.day,
+                      _slots[i].hour,
+                      _slots[i].minute,
+                    )),
                     onTap: () => onTimeSlotSelected(
                       _slots[i].hour,
                       _slots[i].minute,
@@ -1688,6 +1761,11 @@ class _DateTimeAndPreferredTimeCard extends StatelessWidget {
                 ),
               ],
             ],
+          ),
+          const SizedBox(height: 14),
+          _ChangeTimeSection(
+            dateTime: dateTime,
+            onTimeSelected: onTimeSlotSelected,
           ),
         ],
       ),
@@ -1711,17 +1789,19 @@ class _TimeSlotPill extends StatelessWidget {
   const _TimeSlotPill({
     required this.slot,
     required this.isSelected,
+    required this.enabled,
     required this.onTap,
   });
 
   final _TimeSlotData slot;
   final bool isSelected;
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         height: 46,
@@ -1729,9 +1809,8 @@ class _TimeSlotPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFDF1B7C) : const Color(0xFF170F23),
           borderRadius: BorderRadius.circular(24),
-          border: isSelected
-              ? null
-              : Border.all(color: const Color(0xFF2D1E42)),
+          border:
+              isSelected ? null : Border.all(color: const Color(0xFF2D1E42)),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -1742,14 +1821,404 @@ class _TimeSlotPill extends StatelessWidget {
                 ]
               : null,
         ),
-        child: Text(
-          slot.label,
-          style: TextStyle(
-            color: isSelected ? Colors.white : const Color(0xFFD5CEE2),
-            fontSize: 14,
-            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.42,
+          child: Text(
+            slot.label,
+            style: TextStyle(
+              color: isSelected ? Colors.white : const Color(0xFFD5CEE2),
+              fontSize: 14,
+              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ChangeTimeSection extends StatefulWidget {
+  const _ChangeTimeSection({
+    required this.dateTime,
+    required this.onTimeSelected,
+  });
+
+  final DateTime dateTime;
+  final void Function(int hour, int minute) onTimeSelected;
+
+  @override
+  State<_ChangeTimeSection> createState() => _ChangeTimeSectionState();
+}
+
+class _ChangeTimeSectionState extends State<_ChangeTimeSection> {
+  late int _hour;
+  late int _minute;
+  late String _period;
+  bool _expanded = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFrom(widget.dateTime);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChangeTimeSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dateTime != oldWidget.dateTime) {
+      setState(() => _syncFrom(widget.dateTime));
+    }
+  }
+
+  void _syncFrom(DateTime value) {
+    final hour = value.hour;
+    _hour = hour % 12 == 0 ? 12 : hour % 12;
+    _minute = value.minute;
+    _period = hour >= 12 ? 'PM' : 'AM';
+  }
+
+  int get _hour24 => (_hour % 12) + (_period == 'PM' ? 12 : 0);
+
+  bool get _draftIsPast => _isPastPlanningTime(DateTime(
+        widget.dateTime.year,
+        widget.dateTime.month,
+        widget.dateTime.day,
+        _hour24,
+        _minute,
+      ));
+
+  void _apply() {
+    if (_draftIsPast) return;
+    widget.onTimeSelected(_hour24, _minute);
+  }
+
+  Widget _numberSelector({
+    required String label,
+    required int value,
+    required List<int> values,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Container(
+      height: 66,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F0A17),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF352453)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF9A91A8),
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<int>(
+                value: value,
+                isDense: true,
+                isExpanded: true,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down,
+                  color: Color(0xFFF0548B),
+                  size: 18,
+                ),
+                dropdownColor: const Color(0xFF1B1526),
+                menuMaxHeight: 180,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+                items: [
+                  for (final item in values)
+                    DropdownMenuItem<int>(
+                      value: item,
+                      child: Text(
+                        item.toString().padLeft(2, '0'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+                onChanged: (next) {
+                  if (next != null) onChanged(next);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _periodButton(String label) {
+    final selected = _period == label;
+    return GestureDetector(
+      onTap: () => setState(() => _period = label),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFDF1B7C) : const Color(0xFF1B1526),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? const Color(0xFFF0548B) : const Color(0xFF352453),
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFDF1B7C).withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : const Color(0xFFD5CEE2),
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _periodSelector() {
+    return Container(
+      height: 66,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F0A17),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF352453)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'AM / PM',
+            style: TextStyle(
+              color: Color(0xFF9A91A8),
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: _periodButton('AM')),
+                const SizedBox(width: 5),
+                Expanded(child: _periodButton('PM')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _setButton() {
+    final disabled = _draftIsPast;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      height: 46,
+      decoration: BoxDecoration(
+        gradient: disabled
+            ? null
+            : const LinearGradient(
+                colors: [Color(0xFFDF1B7C), Color(0xFFA437F5)],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
+        color: disabled ? const Color(0xFF2A2037) : null,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: disabled
+              ? const Color(0xFF3A2D50)
+              : const Color(0xFFF0548B).withValues(alpha: 0.55),
+        ),
+        boxShadow: disabled
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xFFDF1B7C).withValues(alpha: 0.28),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: disabled ? null : _apply,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.check,
+                size: 17,
+                color: disabled ? const Color(0xFF9A91A8) : Colors.white,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Set Time',
+                style: TextStyle(
+                  color: disabled ? const Color(0xFF9A91A8) : Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF130E1C),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF352453)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF8B5CF6).withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.access_time_rounded,
+                    color: Color(0xFFF0548B),
+                    size: 19,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Change Time',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    duration: const Duration(milliseconds: 180),
+                    turns: _expanded ? 0.5 : 0,
+                    child: const Icon(
+                      Icons.expand_more,
+                      color: Color(0xFFD5CEE2),
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: !_expanded
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _draftIsPast
+                              ? 'That time has already passed today.'
+                              : 'Pick a suggested time or set a custom time.',
+                          style: const TextStyle(
+                            color: Color(0xFF9A91A8),
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final hourSelector = _numberSelector(
+                              label: 'HOUR',
+                              value: _hour,
+                              values: List<int>.generate(12, (i) => i + 1),
+                              onChanged: (value) =>
+                                  setState(() => _hour = value),
+                            );
+                            final minuteSelector = _numberSelector(
+                              label: 'MINUTE',
+                              value: _minute,
+                              values: List<int>.generate(60, (i) => i),
+                              onChanged: (value) =>
+                                  setState(() => _minute = value),
+                            );
+                            final periodSelector = _periodSelector();
+                            final setButton = _setButton();
+
+                            if (constraints.maxWidth < 430) {
+                              return Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  SizedBox(width: 78, child: hourSelector),
+                                  SizedBox(width: 78, child: minuteSelector),
+                                  SizedBox(width: 90, child: periodSelector),
+                                  SizedBox(
+                                    width: constraints.maxWidth,
+                                    child: setButton,
+                                  ),
+                                ],
+                              );
+                            }
+
+                            return Row(
+                              children: [
+                                SizedBox(width: 82, child: hourSelector),
+                                const SizedBox(width: 8),
+                                SizedBox(width: 82, child: minuteSelector),
+                                const SizedBox(width: 8),
+                                SizedBox(width: 100, child: periodSelector),
+                                const SizedBox(width: 8),
+                                Expanded(child: setButton),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -1800,12 +2269,14 @@ class _CalendarDaysGrid extends StatelessWidget {
               height: 36,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFFDF1B7C) : Colors.transparent,
+                color:
+                    isSelected ? const Color(0xFFDF1B7C) : Colors.transparent,
                 shape: BoxShape.circle,
                 boxShadow: isSelected
                     ? [
                         BoxShadow(
-                          color: const Color(0xFFDF1B7C).withValues(alpha: 0.45),
+                          color:
+                              const Color(0xFFDF1B7C).withValues(alpha: 0.45),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -1815,7 +2286,9 @@ class _CalendarDaysGrid extends StatelessWidget {
               child: Text(
                 '$day',
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.95),
+                  color: isSelected
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.95),
                   fontSize: 14.5,
                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
                 ),
@@ -1948,9 +2421,8 @@ class _DurationPresetPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFFDF1B7C) : const Color(0xFF170F23),
           borderRadius: BorderRadius.circular(22),
-          border: isSelected
-              ? null
-              : Border.all(color: const Color(0xFF2D1E42)),
+          border:
+              isSelected ? null : Border.all(color: const Color(0xFF2D1E42)),
           boxShadow: isSelected
               ? [
                   BoxShadow(
@@ -2023,7 +2495,8 @@ class _DressCodeAndNotesCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: const Color(0xFF231932),
                   borderRadius: BorderRadius.circular(16),
@@ -2072,21 +2545,26 @@ class _DressCodeAndNotesCard extends StatelessWidget {
               return GestureDetector(
                 onTap: () => onDressCodeChanged(code),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
                     color: const Color(0xFF130E1C),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isSelected ? const Color(0xFFE9297B) : const Color(0xFF2C233C),
+                      color: isSelected
+                          ? const Color(0xFFE9297B)
+                          : const Color(0xFF2C233C),
                       width: isSelected ? 1.4 : 1.0,
                     ),
                   ),
                   child: Text(
                     code,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF9A91A8),
+                      color:
+                          isSelected ? Colors.white : const Color(0xFF9A91A8),
                       fontSize: 12.5,
-                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight:
+                          isSelected ? FontWeight.w800 : FontWeight.w600,
                     ),
                   ),
                 ),
@@ -2166,7 +2644,11 @@ class _NoteColumn extends StatelessWidget {
                 minLines: 4,
                 maxLines: 4,
                 maxLength: 200,
-                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                buildCounter: (_,
+                        {required currentLength,
+                        required isFocused,
+                        maxLength}) =>
+                    null,
                 style: const TextStyle(color: Colors.white, fontSize: 13),
                 decoration: InputDecoration(
                   hintText: hint,
@@ -2255,7 +2737,8 @@ class _TodoCard extends StatelessWidget {
                 ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: const Color(0xFF231932),
                   borderRadius: BorderRadius.circular(16),
@@ -2298,15 +2781,20 @@ class _TodoCard extends StatelessWidget {
                       width: 24,
                       height: 24,
                       decoration: BoxDecoration(
-                        color: todo.done ? const Color(0xFFD8227C) : const Color(0xFF130E1C),
+                        color: todo.done
+                            ? const Color(0xFFD8227C)
+                            : const Color(0xFF130E1C),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: todo.done ? const Color(0xFFD8227C) : const Color(0xFF2C233C),
+                          color: todo.done
+                              ? const Color(0xFFD8227C)
+                              : const Color(0xFF2C233C),
                           width: 1.2,
                         ),
                       ),
                       child: todo.done
-                          ? const Icon(Icons.check, size: 16, color: Colors.white)
+                          ? const Icon(Icons.check,
+                              size: 16, color: Colors.white)
                           : null,
                     ),
                     const SizedBox(width: 12),
@@ -2314,10 +2802,13 @@ class _TodoCard extends StatelessWidget {
                       child: Text(
                         todo.text,
                         style: TextStyle(
-                          color: todo.done ? const Color(0xFF9A91A8) : Colors.white,
+                          color: todo.done
+                              ? const Color(0xFF9A91A8)
+                              : Colors.white,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          decoration: todo.done ? TextDecoration.lineThrough : null,
+                          decoration:
+                              todo.done ? TextDecoration.lineThrough : null,
                           decorationColor: const Color(0xFF9A91A8),
                         ),
                       ),
@@ -2353,7 +2844,8 @@ class _TodoCard extends StatelessWidget {
                           controller: controller,
                           textInputAction: TextInputAction.done,
                           onSubmitted: (_) => onAdd(),
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 13),
                           decoration: const InputDecoration(
                             hintText: '+ Add a new to-do note...',
                             hintStyle: TextStyle(
@@ -2512,7 +3004,12 @@ class _SplitBillCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              for (final option in const ['50/50', '70/30', '30/70', 'I pay all'])
+              for (final option in const [
+                '50/50',
+                '70/30',
+                '30/70',
+                'I pay all'
+              ])
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
