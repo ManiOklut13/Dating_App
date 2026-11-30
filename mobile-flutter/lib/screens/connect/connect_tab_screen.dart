@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
 import '../../models/discovery_connect_models.dart';
@@ -140,8 +140,9 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
       final isOnline = user['isOnline'] as bool;
       final userInterests = (user['interests'] as List<String>).toSet();
 
-      if (age < _ageRange.start.round() || age > _ageRange.end.round())
+      if (age < _ageRange.start.round() || age > _ageRange.end.round()) {
         return false;
+      }
       if (dist > _maxRadiusKm.round()) return false;
       if (_genderFilter != 'Everyone' && gender != _genderFilter) return false;
       if (_selectedLanguage != 'Any' && lang != _selectedLanguage) return false;

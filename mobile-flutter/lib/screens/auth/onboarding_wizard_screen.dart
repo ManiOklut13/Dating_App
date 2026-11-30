@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../models/discovery_connect_models.dart';
 import '../../data/profiles_data.dart';
@@ -85,8 +85,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   String _gender = 'Male';
   String _orientation = 'Straight';
   String _primaryPhoto = 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80';
-  bool _autoEnhanced = true;
-  bool _bitmojiGenerated = true;
+  final bool _autoEnhanced = true;
+  // ignore: unused_field
+  bool _bitmojiGenerated = false;
 
   Future<void> _pickDateOfBirth() async {
     final picked = await showDatePicker(
@@ -284,8 +285,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   final bool _faceVerified = true;
   final bool _voiceVerified = true;
   String _whoCanMessage = 'matches'; // 'everyone' | 'matches' | 'verified'
-  bool _pushNotif = true;
-  bool _liveGps = true;
+  final bool _pushNotif = true;
+  final bool _liveGps = true;
   bool _contactsSync = false;
 
   @override

@@ -30,7 +30,7 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
     if (!_isValidEmail || _isSending) return;
     setState(() => _isSending = true);
 
-    // TODO: Trigger your Supabase / NestJS magic link endpoint here:
+    // Magic link will be triggered via Supabase / NestJS when backend is configured.
     // await supabase.auth.signInWithOtp(
     //   email: _emailController.text.trim(),
     //   emailRedirectTo: 'younme://auth-callback',
