@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
+import { apiFetch } from '../../lib/api';
 import {
   UserProfileData,
   ProfilePhoto,
@@ -288,6 +289,16 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Update Profile
   const updateProfile = useCallback((partial: Partial<UserProfileData>) => {
     setProfile((prev) => ({ ...prev, ...partial }));
+    void apiFetch('/v1/profile/me', {
+      method: 'PUT',
+      body: JSON.stringify({
+        bio: partial.bio,
+        city: partial.location,
+        profession: partial.profession,
+        education: partial.education,
+        interests: partial.interests,
+      }),
+    });
     showToast('Profile updated successfully!', 'success');
   }, [showToast]);
 

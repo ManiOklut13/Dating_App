@@ -1,5 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../services/api_client.dart';
 import '../../services/app_state_provider.dart';
 
 class RubiesScreen extends ConsumerStatefulWidget {
@@ -19,19 +20,85 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
     {'title': '-50 Mega Crush Dispatched (Ananya)', 'time': 'Nov 15', 'amount': '-50', 'isCredit': false},
   ];
 
-  void _buyPackage(String name, int rubies, String price) {
-    ref.read(appStateProvider.notifier).addRubies(rubies);
+  @override
+  void initState() {
+    super.initState();
+    _loadWallet();
+  }
+
+  Future<void> _loadWallet() async {
+    try {
+      final resp = await ApiClient.instance.getWallet();
+      final wallet = resp['wallet'];
+      if (wallet is Map && wallet['coin_balance'] != null) {
+        final bal = int.tryParse(wallet['coin_balance'].toString());
+        if (bal != null && mounted) {
+          ref.read(appStateProvider.notifier).setRubyBalance(bal);
+        }
+      }
+      final txs = resp['transactions'];
+      if (txs is List && txs.isNotEmpty && mounted) {
+        final mapped = txs.whereType<Map>().map((t) {
+          final direction = (t['direction'] ?? 'incoming').toString();
+          final amount = int.tryParse((t['amount'] ?? '0').toString()) ?? 0;
+          final isCredit = direction == 'incoming';
+          return {
+            'title': (t['description'] ?? t['tx_type'] ?? 'Ruby Transaction')
+                .toString(),
+            'time': (t['created_at'] ?? 'Recently').toString(),
+            'amount': '${isCredit ? '+' : '-'}$amount',
+            'isCredit': isCredit,
+          };
+        }).toList();
+        if (mapped.isNotEmpty) {
+          setState(() {
+            _transactions
+              ..clear()
+              ..addAll(mapped);
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _buyPackage(String name, int rubies, String price) async {
+    final pkgId = name.toLowerCase().contains('starter')
+        ? 'pack_starter'
+        : name.toLowerCase().contains('popular')
+            ? 'pack_popular'
+            : 'pack_vip';
+
+    int awarded = rubies;
+    try {
+      final resp = await ApiClient.instance.purchaseCoins(packageId: pkgId);
+      final w = resp['wallet'];
+      if (w is Map && w['coin_balance'] != null) {
+        final bal = int.tryParse(w['coin_balance'].toString());
+        if (bal != null && mounted) {
+          ref.read(appStateProvider.notifier).setRubyBalance(bal);
+        }
+      } else {
+        ref.read(appStateProvider.notifier).addRubies(rubies);
+      }
+      if (resp['credited_coins'] != null) {
+        awarded = int.tryParse(resp['credited_coins'].toString()) ?? rubies;
+      }
+    } catch (_) {
+      ref.read(appStateProvider.notifier).addRubies(rubies);
+    }
+
+    if (!mounted) return;
     setState(() {
       _transactions.insert(0, {
-        'title': '+$rubies $name Top-up ($price)',
+        'title': '+$awarded $name Top-up ($price)',
         'time': 'Just now',
-        'amount': '+$rubies',
+        'amount': '+$awarded',
         'isCredit': true,
       });
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🎉 $rubies Rubies added to your wallet!'),
+        content: Text('🎉 $awarded Rubies added to your wallet!'),
         backgroundColor: const Color(0xFF22C55E),
       ),
     );

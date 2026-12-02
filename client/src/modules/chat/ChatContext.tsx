@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
+import { apiFetch } from '../../lib/api';
 import {
   ChatConversation,
   ChatMessage,
@@ -122,6 +123,10 @@ export const ChatProvider: React.FC<{
   // Modals state
   const [audioCallTarget, setAudioCallTarget] = useState<ChatConversation | null>(null);
   const [videoCallTarget, setVideoCallTarget] = useState<ChatConversation | null>(null);
+
+  useEffect(() => {
+    void apiFetch('/v1/conversations');
+  }, []);
   const [callHistoryType, setCallHistoryType] = useState<'audio' | 'video' | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [datePlannerConv, setDatePlannerConv] = useState<ChatConversation | null>(null);
@@ -286,6 +291,16 @@ export const ChatProvider: React.FC<{
         ...prev,
         [convId]: [...(prev[convId] || []), newMsg],
       }));
+
+      // Persist message to NestJS backend
+      void apiFetch(`/v1/conversations/${convId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          room_id: convId,
+          raw_content: text,
+          message_type: newMsg.type === 'date_invite' ? 'date_invite' : 'text',
+        }),
+      });
 
       // Update conversation last_message
       setConversations((prev) =>

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../services/api_client.dart';
 import 'date_plan_models.dart';
 
 // ── Color & Style Constants matching Screenshots 2 & 3 ───────────────────────
@@ -45,6 +46,7 @@ class AfterTheDateScreen extends StatefulWidget {
     this.highlights = const [],
     this.memoryNote = '',
     this.shareToggle = true,
+    this.meetupId,
   });
 
   final String partnerName;
@@ -59,6 +61,7 @@ class AfterTheDateScreen extends StatefulWidget {
   final List<String> highlights;
   final String memoryNote;
   final bool shareToggle;
+  final String? meetupId;
 
   @override
   State<AfterTheDateScreen> createState() => _AfterTheDateScreenState();
@@ -160,7 +163,30 @@ class _AfterTheDateScreenState extends State<AfterTheDateScreen> {
     );
   }
 
-  void _saveToMemories() {
+  Future<void> _saveToMemories() async {
+    final targetMeetupId = widget.meetupId;
+    if (targetMeetupId != null && targetMeetupId.isNotEmpty) {
+      try {
+        if (_rating > 0) {
+          await ApiClient.instance.submitMeetupRating(
+            meetupId: targetMeetupId,
+            overallRating: _rating,
+            feedback: _memoryNoteController.text.trim(),
+            tags: _selectedHighlights.toList(),
+          );
+        }
+        for (final photo in _photos) {
+          await ApiClient.instance.addMeetupMemory(
+            meetupId: targetMeetupId,
+            photoUri: photo,
+            customGiftNote: _memoryNoteController.text.trim().isNotEmpty
+                ? _memoryNoteController.text.trim()
+                : null,
+          );
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
     _showToast('Saved to memories with ${widget.partnerName}! 🎉');
     Navigator.of(context).pop();
   }

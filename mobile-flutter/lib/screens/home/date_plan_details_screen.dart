@@ -7,6 +7,7 @@ import '../../features/plan_date/models/plan_date_model.dart';
 import '../../features/plan_date/providers/plan_date_providers.dart';
 import '../../features/plan_date/screens/after_date_memories_screen.dart';
 import '../../features/plan_date/screens/plan_date_screen.dart';
+import '../../services/api_client.dart';
 import '../../services/app_state_provider.dart';
 
 class DatePlanDetailsScreen extends ConsumerStatefulWidget {
@@ -22,10 +23,28 @@ class _DatePlanDetailsScreenState extends ConsumerState<DatePlanDetailsScreen> {
   bool _stickerCreated = false;
   bool _monthInitialized = false;
 
+  String? _activeMeetupId;
+
   @override
   void initState() {
     super.initState();
     _currentMonth = DateTime(2026, 11);
+    _fetchMeetupsFromBackend();
+  }
+
+  Future<void> _fetchMeetupsFromBackend() async {
+    try {
+      final resp = await ApiClient.instance.listMeetups();
+      final list = resp['meetups'];
+      if (list is List && list.isNotEmpty) {
+        final first = list.first;
+        if (first is Map && first['id'] != null && mounted) {
+          setState(() {
+            _activeMeetupId = first['id'].toString();
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   void _prevMonth() {
@@ -61,6 +80,11 @@ class _DatePlanDetailsScreenState extends ConsumerState<DatePlanDetailsScreen> {
   }
 
   void _clearDatePlan() {
+    if (_activeMeetupId != null) {
+      ApiClient.instance
+          .cancelMeetup(_activeMeetupId!, reason: 'Cancelled by user')
+          .catchError((_) => <String, dynamic>{});
+    }
     ref.read(appStateProvider.notifier).clearDatePlans();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
 import '../../models/discovery_connect_models.dart';
+import '../../services/api_client.dart';
 import '../calls/live_interactive_call_screen.dart';
 
 class ConnectTabScreen extends StatefulWidget {
@@ -430,6 +431,16 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
       vsync: this,
       duration: const Duration(milliseconds: 3200),
     )..repeat();
+    _hydrateConnectFromBackend();
+  }
+
+  Future<void> _hydrateConnectFromBackend() async {
+    try {
+      await Future.wait([
+        ApiClient.instance.getMatches().catchError((_) => <String, dynamic>{}),
+        ApiClient.instance.getLikesYou().catchError((_) => <String, dynamic>{}),
+      ]);
+    } catch (_) {}
   }
 
   @override

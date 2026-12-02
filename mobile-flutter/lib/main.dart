@@ -1,6 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'config/env_config.dart';
 import 'features/plan_date/plan_date_screen.dart';
 import 'screens/chat/chat_tab_screen.dart';
 import 'screens/profile/profile_tab_screen.dart';
@@ -22,13 +25,42 @@ import 'screens/auth/sign_up_page.dart';
 import 'screens/home/profile_swipe_deck_screen.dart';
 import 'screens/auth/create_password_screen.dart';
 import 'screens/auth/phone_entry_page.dart';
+import 'services/app_data_service.dart';
 import 'services/app_theme.dart';
+import 'services/secure_token_storage.dart';
 import 'services/theme_service.dart';
 import 'services/theme_provider.dart';
 import 'services/app_state_provider.dart';
 
-void main() {
-  runApp(const ProviderScope(child: YoUnMeApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {
+    // .env file optional; falls back to EnvConfig defaults
+  }
+
+  try {
+    await Supabase.initialize(
+      url: EnvConfig().supabaseUrl,
+      anonKey: EnvConfig().supabaseAnonKey,
+    );
+  } catch (e) {
+    debugPrint('Supabase initialization warning: $e');
+  }
+
+  bool hasExistingSession = false;
+  try {
+    hasExistingSession = await SecureTokenStorage.instance.hasSession() ||
+        Supabase.instance.client.auth.currentSession != null;
+  } catch (_) {}
+
+  runApp(
+    ProviderScope(
+      child: YoUnMeApp(initialAuthenticated: hasExistingSession),
+    ),
+  );
 }
 
 class AppScrollBehavior extends MaterialScrollBehavior {
@@ -43,15 +75,28 @@ class AppScrollBehavior extends MaterialScrollBehavior {
       };
 }
 
-class YoUnMeApp extends StatefulWidget {
-  const YoUnMeApp({super.key});
+class YoUnMeApp extends ConsumerStatefulWidget {
+  final bool initialAuthenticated;
+
+  const YoUnMeApp({super.key, this.initialAuthenticated = false});
 
   @override
-  State<YoUnMeApp> createState() => _YoUnMeAppState();
+  ConsumerState<YoUnMeApp> createState() => _YoUnMeAppState();
 }
 
-class _YoUnMeAppState extends State<YoUnMeApp> {
+class _YoUnMeAppState extends ConsumerState<YoUnMeApp> {
   final ThemeProvider _themeProvider = ThemeProvider();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialAuthenticated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(appStateProvider.notifier).setAuthenticated(true);
+        AppDataService.instance.hydrateAllFromBackend();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -162,6 +207,12 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _currentIndex = 0; // Default to Home tab per spec
+
+  @override
+  void initState() {
+    super.initState();
+    AppDataService.instance.hydrateAllFromBackend();
+  }
 
   Widget _buildBody(YoUnMeThemeExtension theme) {
     switch (_currentIndex) {
@@ -298,12 +349,18 @@ class AuthGate extends ConsumerWidget {
             onCreateAccount: () =>
                 notifier.setAuthScreen(AuthScreen.onboarding),
             onSignIn: () => notifier.setAuthScreen(AuthScreen.signin),
-            onComplete: (data) => notifier.setAuthenticated(true),
+            onComplete: (data) {
+              AppDataService.instance.hydrateAllFromBackend();
+              notifier.setAuthenticated(true);
+            },
           );
         case AuthScreen.signin:
           return SignInScreen(
             onBack: () => notifier.setAuthScreen(AuthScreen.splash),
-            onLogin: (id, pw) => notifier.setAuthenticated(true),
+            onLogin: (id, pw) {
+              AppDataService.instance.hydrateAllFromBackend();
+              notifier.setAuthenticated(true);
+            },
             onGoToSignUp: () => notifier.setAuthScreen(AuthScreen.splash),
           );
         case AuthScreen.onboarding:

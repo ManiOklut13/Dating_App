@@ -1,16 +1,26 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Singleton environment configuration for the YoUnMe app.
 ///
-/// Reads values from `.env` (via flutter_dotenv) when available,
-/// falling back to sensible defaults that differ between the
-/// Android emulator (which needs 10.0.2.2 to reach the host)
-/// and every other platform.
+/// Priority:
+/// 1. `--dart-define=API_BASE_URL=...`
+/// 2. `.env` value loaded by `flutter_dotenv` (when initialized)
+/// 3. Platform default (`http://10.0.2.2:8080` on Android emulator, `http://localhost:8080` otherwise)
 class EnvConfig {
   static final EnvConfig _instance = EnvConfig._internal();
 
   factory EnvConfig() => _instance;
+
+  static const String _dartDefineApiBaseUrl =
+      String.fromEnvironment('API_BASE_URL');
+  static const String _dartDefineWsBaseUrl =
+      String.fromEnvironment('WS_BASE_URL');
+  static const String _dartDefineSupabaseUrl =
+      String.fromEnvironment('SUPABASE_URL');
+  static const String _dartDefineSupabaseAnonKey =
+      String.fromEnvironment('SUPABASE_ANON_KEY');
 
   late final String _apiBaseUrl;
   late final String _wsBaseUrl;
@@ -18,26 +28,53 @@ class EnvConfig {
   late final String _supabaseAnonKey;
 
   EnvConfig._internal() {
-    final bool isAndroidEmulator = _detectAndroid();
+    final bool isAndroid = _detectAndroid();
 
     final String defaultApiBase =
-        isAndroidEmulator ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
+        isAndroid ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
     final String defaultWsBase =
-        isAndroidEmulator ? 'ws://10.0.2.2:8081' : 'ws://localhost:8081';
+        isAndroid ? 'ws://10.0.2.2:8081' : 'ws://localhost:8081';
 
-    _apiBaseUrl = dotenv.env['API_BASE_URL'] ?? defaultApiBase;
-    _wsBaseUrl = dotenv.env['WS_BASE_URL'] ?? defaultWsBase;
-    // Read Supabase credentials from .env with fallback to your project defaults
-    _supabaseUrl = dotenv.env['SUPABASE_URL'] ??
-        'https://ocacwpazrfaecmckmtbz.supabase.co';
-    _supabaseAnonKey = dotenv.env['SUPABASE_ANON_KEY'] ??
-        'sb_publishable_azCSUuJEQWq3wkAav24-Gg__BJz36YF';
+    _apiBaseUrl = _firstNonEmpty([
+      _dartDefineApiBaseUrl,
+      _readDotEnv('API_BASE_URL'),
+      defaultApiBase,
+    ]);
+    _wsBaseUrl = _firstNonEmpty([
+      _dartDefineWsBaseUrl,
+      _readDotEnv('WS_BASE_URL'),
+      defaultWsBase,
+    ]);
+    _supabaseUrl = _firstNonEmpty([
+      _dartDefineSupabaseUrl,
+      _readDotEnv('SUPABASE_URL'),
+      'https://ocacwpazrfaecmckmtbz.supabase.co',
+    ]);
+    _supabaseAnonKey = _firstNonEmpty([
+      _dartDefineSupabaseAnonKey,
+      _readDotEnv('SUPABASE_ANON_KEY'),
+      'sb_publishable_azCSUuJEQWq3wkAav24-Gg__BJz36YF',
+    ]);
   }
 
-  /// Detect whether we are running on Android.
-  /// Returns `false` on platforms where `dart:io` Platform is unavailable
-  /// (e.g. Flutter Web).
+  static String? _readDotEnv(String key) {
+    try {
+      if (!dotenv.isInitialized) return null;
+      return dotenv.env[key];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _firstNonEmpty(List<String?> values) {
+    for (final v in values) {
+      if (v != null && v.trim().isNotEmpty) return v.trim();
+    }
+    return '';
+  }
+
   static bool _detectAndroid() {
+    if (kIsWeb) return false;
     try {
       return Platform.isAndroid;
     } catch (_) {
@@ -45,22 +82,18 @@ class EnvConfig {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Public getters
-  // ---------------------------------------------------------------------------
-
-  /// Base URL for the REST API (e.g. `http://localhost:3000`).
+  /// Base URL for the NestJS REST API (`http://10.0.2.2:8080` on Android emulator).
   String get apiBaseUrl => _apiBaseUrl;
 
-  /// Base URL for the WebSocket server (e.g. `ws://localhost:8080`).
+  /// Base URL for the Go Real-Time WebSocket server (`ws://10.0.2.2:8081` on Android emulator).
   String get wsBaseUrl => _wsBaseUrl;
 
-  /// Full WebSocket connection URL.
-  /// Append the user's access token to authenticate:
-  /// ```dart
-  /// final url = '${EnvConfig().wsConnectUrl}$accessToken';
-  /// ```
+  /// Full WebSocket connection URL (appends token query parameter).
   String get wsConnectUrl => '$_wsBaseUrl/ws?token=';
+
+  /// Supabase Project URL.
   String get supabaseUrl => _supabaseUrl;
+
+  /// Supabase Publishable / Anon Key.
   String get supabaseAnonKey => _supabaseAnonKey;
 }

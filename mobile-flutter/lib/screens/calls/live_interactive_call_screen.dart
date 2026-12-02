@@ -1,12 +1,14 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
+import '../../services/api_client.dart';
 
 class LiveInteractiveCallScreen extends StatefulWidget {
   final String userName;
   final String avatarUrl;
   final bool isVideo;
+  final String? calleeId;
 
   /// Fired once when the call is ended from this screen (End Call or the
   /// in-call back button), with the connected duration.
@@ -17,6 +19,7 @@ class LiveInteractiveCallScreen extends StatefulWidget {
     required this.userName,
     required this.avatarUrl,
     this.isVideo = false,
+    this.calleeId,
     this.onCallEnded,
   });
 
@@ -35,6 +38,8 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
   int _seconds = 0;
   Timer? _timer;
   Timer? _connectTimer;
+  Timer? _heartbeatTimer;
+  String? _activeCallId;
 
   int _rating = 5;
 
@@ -63,6 +68,17 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
       duration: const Duration(seconds: 4),
     )..repeat(reverse: true);
 
+    // Provision LiveKit call session token via NestJS /v1/calls/token
+    ApiClient.instance
+        .createCallToken(
+          calleeId: widget.calleeId ?? '22222222-2222-2222-2222-222222222222',
+          kind: widget.isVideo ? 'video' : 'audio',
+        )
+        .then((resp) {
+      final session = resp['session'] is Map ? resp['session'] as Map : resp;
+      _activeCallId = (resp['call_id'] ?? session['id'])?.toString();
+    }).catchError((_) {});
+
     // Transition from Ringing to Connected after 2.5 seconds
     _connectTimer = Timer(const Duration(milliseconds: 2500), () {
       if (mounted) {
@@ -78,12 +94,25 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
         setState(() => _seconds++);
       }
     });
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_activeCallId != null && _activeCallId!.isNotEmpty) {
+        ApiClient.instance
+            .callHeartbeat(_activeCallId!)
+            .catchError((_) => <String, dynamic>{});
+      }
+    });
   }
 
   void _endCall() {
     if (_isEnded) return;
     _connectTimer?.cancel();
     _timer?.cancel();
+    _heartbeatTimer?.cancel();
+    if (_activeCallId != null && _activeCallId!.isNotEmpty) {
+      ApiClient.instance
+          .endCall(_activeCallId!, rating: _rating)
+          .catchError((_) => <String, dynamic>{});
+    }
     widget.onCallEnded?.call(Duration(seconds: _seconds));
     setState(() => _isEnded = true);
   }
@@ -92,6 +121,7 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
   void dispose() {
     _timer?.cancel();
     _connectTimer?.cancel();
+    _heartbeatTimer?.cancel();
     _waveController.dispose();
     _breatheController.dispose();
     super.dispose();
@@ -664,7 +694,14 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
 
                 // Return to Connect pink button
                 GestureDetector(
-                  onTap: () => Navigator.pop(context),
+                  onTap: () {
+                    if (_activeCallId != null && _activeCallId!.isNotEmpty) {
+                      ApiClient.instance
+                          .submitCallRating(_activeCallId!, rating: _rating)
+                          .catchError((_) => <String, dynamic>{});
+                    }
+                    Navigator.pop(context);
+                  },
                   child: Container(
                     width: double.infinity,
                     height: 50,

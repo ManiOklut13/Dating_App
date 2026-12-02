@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth_service.dart';
+import '../../services/secure_token_storage.dart';
 
 class SignInScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -93,7 +96,7 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
+  Future<void> _handleLogin() async {
     setState(() => _errorMessage = '');
     final id = _idCtrl.text.trim();
     final pw = _pwCtrl.text;
@@ -107,12 +110,88 @@ class _SignInScreenState extends State<SignInScreen> {
     }
 
     setState(() => _isSubmitting = true);
-    Future.delayed(const Duration(milliseconds: 600), () {
+
+    String emailToUse = id;
+    if (!id.contains('@')) {
+      try {
+        final rec = await Supabase.instance.client
+            .from('app_users')
+            .select('email')
+            .eq('phone_number', id)
+            .maybeSingle();
+        if (rec != null && rec['email'] != null) {
+          emailToUse = rec['email'].toString();
+        }
+      } catch (_) {}
+    }
+
+    // 1. Primary: NestJS Core API (/v1/auth/signin)
+    final result = await AuthService.instance.signIn(
+      email: emailToUse,
+      password: pw,
+    );
+
+    if (result.success) {
       if (mounted) {
         setState(() => _isSubmitting = false);
         widget.onLogin?.call(id, pw);
       }
-    });
+      return;
+    }
+
+    // 2. Fallback: Direct Supabase Auth if NestJS server is offline/unreachable
+    final msgLower = result.message.toLowerCase();
+    final isConnectionFailure = msgLower.contains('could not connect') ||
+        msgLower.contains('timed out') ||
+        msgLower.contains('connection') ||
+        msgLower.contains('socketexception') ||
+        msgLower.contains('network error');
+
+    if (isConnectionFailure) {
+      try {
+        final supaRes = await Supabase.instance.client.auth.signInWithPassword(
+          email: emailToUse,
+          password: pw,
+        );
+        if (supaRes.session != null && supaRes.user != null) {
+          await SecureTokenStorage.instance.saveSession(
+            accessToken: supaRes.session!.accessToken,
+            refreshToken: supaRes.session!.refreshToken ?? '',
+            userId: supaRes.user!.id,
+            email: supaRes.user!.email,
+          );
+          if (mounted) {
+            setState(() => _isSubmitting = false);
+            widget.onLogin?.call(id, pw);
+          }
+          return;
+        }
+      } catch (_) {}
+
+      // Offline demo fallback for built-in sample credentials when no backend is running
+      if (id == 'aarav.kapoor@younme.love' && pw == 'password123') {
+        await SecureTokenStorage.instance.saveSession(
+          accessToken: 'mock-valid-token',
+          refreshToken: '',
+          userId: '11111111-1111-1111-1111-111111111111',
+          email: id,
+        );
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          widget.onLogin?.call(id, pw);
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = result.message.isNotEmpty
+            ? result.message
+            : 'Invalid email or password.';
+      });
+    }
   }
 
   @override
@@ -431,9 +510,15 @@ class _SignInScreenState extends State<SignInScreen> {
           const SizedBox(height: 20),
 
           GestureDetector(
-            onTap: () {
-              if (_recIdCtrl.text.trim().isEmpty) return;
-              setState(() => _recoveryStep = 2);
+            onTap: () async {
+              final identifier = _recIdCtrl.text.trim();
+              if (identifier.isEmpty) return;
+              final type = identifier.contains('@') ? 'email' : 'phone';
+              await AuthService.instance.forgotPassword(
+                type: type,
+                identifier: identifier,
+              );
+              if (mounted) setState(() => _recoveryStep = 2);
             },
             child: Container(
               height: 48,
@@ -751,9 +836,19 @@ class _SignInScreenState extends State<SignInScreen> {
 
           GestureDetector(
             onTap: _canSaveRecoveryPassword
-                ? () {
+                ? () async {
+                    final identifier = _recIdCtrl.text.trim();
+                    final type = identifier.contains('@') ? 'email' : 'phone';
+                    final otp = _otpCtrls.map((c) => c.text.trim()).join();
+                    await AuthService.instance.resetPassword(
+                      type: type,
+                      identifier: identifier,
+                      token: otp,
+                      newPassword: _newPwCtrl.text,
+                    );
+                    if (!mounted) return;
                     setState(() => _recoveryStep = 0);
-                    widget.onLogin?.call(_recIdCtrl.text, _newPwCtrl.text);
+                    widget.onLogin?.call(identifier, _newPwCtrl.text);
                   }
                 : null,
             child: Container(

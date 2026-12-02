@@ -193,7 +193,8 @@ export class ChatService {
         const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
 
         userMatches.push({
-          id: m.id,
+          id: chatRoom?.id || m.id,
+          room_id: chatRoom?.id || m.id,
           match_id: m.id,
           counterpart_user_id: counterpartId,
           counterpart_nickname: counterpartProfile?.nickname || 'Match',
@@ -219,7 +220,9 @@ export class ChatService {
 
     // Also include active chat rooms that may not have a match (e.g., pending requests)
     for (const room of db.chatRooms.values()) {
-      const alreadyMatch = userMatches.find((m) => m.match_id === room.id);
+      const alreadyMatch = userMatches.find(
+        (m) => m.room_id === room.id || (room.match_id && m.match_id === room.match_id),
+      );
       if (alreadyMatch) continue;
 
       const requestSender = room.request_sender_id;
@@ -260,6 +263,7 @@ export class ChatService {
 
 userMatches.push({
           id: room.id,
+          room_id: room.id,
           match_id: room.match_id || null,
           counterpart_user_id: counterpartId,
           counterpart_nickname: counterpartNickname,
@@ -289,18 +293,25 @@ userMatches.push({
     };
   }
 
+  private resolveChatRoom(conversationId: string) {
+    return (
+      db.chatRooms.get(conversationId) ||
+      Array.from(db.chatRooms.values()).find((r) => r.match_id === conversationId)
+    );
+  }
+
   getConversationMessages(
     userId: string,
     conversationId: string,
     page?: number,
     limit?: number,
   ) {
-    const chatRoom = db.chatRooms.get(conversationId);
+    const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Conversation not found');
     }
 
-    const msgs = db.messages.filter((m) => m.room_id === conversationId);
+    const msgs = db.messages.filter((m) => m.room_id === chatRoom.id);
 
     // Sort by created_at descending (newest first)
     const sortedMsgs = msgs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -326,14 +337,13 @@ userMatches.push({
     conversationId: string,
     body: SendMessageDto,
   ) {
-    const room_id = conversationId;
-    const { room_id: _, message_type, raw_content, vanish_seconds } = body || {};
-    const currentSender = body?.sender_id || DEFAULT_USER_ID;
-
-    const chatRoom = db.chatRooms.get(room_id);
+    const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Chat room not found');
     }
+    const room_id = chatRoom.id;
+    const { room_id: _, message_type, raw_content, vanish_seconds } = body || {};
+    const currentSender = body?.sender_id || DEFAULT_USER_ID;
 
     const match = chatRoom.match_id ? db.matches.get(chatRoom.match_id) : null;
     const matchedDate = match ? new Date(match.matched_at).getTime() : Date.now();

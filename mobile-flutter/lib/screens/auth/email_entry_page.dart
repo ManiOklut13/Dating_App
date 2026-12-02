@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth_service.dart';
 import 'email_link_waiting_page.dart';
 
 class EmailEntryPage extends StatefulWidget {
@@ -31,12 +33,17 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
     FocusScope.of(context).unfocus();
     setState(() => _isSending = true);
 
-    // Magic link will be triggered via Supabase / NestJS when backend is configured.
-    // await supabase.auth.signInWithOtp(
-    //   email: _emailController.text.trim(),
-    //   emailRedirectTo: 'younme://auth-callback',
-    // );
-    await Future.delayed(const Duration(milliseconds: 600));
+    final email = _emailController.text.trim();
+    try {
+      await AuthService.instance.sendOtp(type: 'email', identifier: email);
+    } catch (_) {
+      try {
+        await Supabase.instance.client.auth.signInWithOtp(
+          email: email,
+          emailRedirectTo: 'younme://auth-callback',
+        );
+      } catch (_) {}
+    }
 
     if (!mounted) return;
     setState(() => _isSending = false);

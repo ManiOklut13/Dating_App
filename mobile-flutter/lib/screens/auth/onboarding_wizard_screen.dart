@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../models/discovery_connect_models.dart';
 import '../../data/profiles_data.dart';
+import '../../services/api_client.dart';
+import '../../services/app_data_service.dart';
+import '../../services/auth_service.dart';
 import 'unified_auth_flow.dart';
 
 class OnboardingWizardScreen extends StatefulWidget {
@@ -347,7 +350,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     }
   }
 
-  void _finishOnboarding() {
+  Future<void> _finishOnboarding() async {
     final profile = OnboardingProfileData(
       email: _emailCtrl.text.trim(),
       firstName: _firstCtrl.text.trim(),
@@ -378,6 +381,45 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       isFaceVerified: _faceVerified,
       allowContactsSync: _contactsSync,
     );
+
+    // Sync registration & onboarding wizard payload to NestJS + Supabase
+    try {
+      final pw = profile.password ?? '';
+      if (profile.email.isNotEmpty && pw.length >= 6) {
+        await AuthService.instance.signUp(
+          email: profile.email,
+          password: pw,
+          phone: profile.phone,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+        );
+      }
+      final dobIso =
+          '$_birthYear-${_birthMonth.padLeft(2, '0')}-${_birthDay.padLeft(2, '0')}';
+      await AuthService.instance.saveOnboardingWizard({
+        'nickname': profile.firstName.isNotEmpty ? profile.firstName : 'Alex',
+        'dob': dobIso,
+        'gender': profile.gender.toLowerCase(),
+        'bio': profile.bio,
+        'city': profile.city,
+        'languages': profile.languages,
+        'liveness_verified': profile.isFaceVerified,
+      });
+      await ApiClient.instance.updateProfile({
+        'bio': profile.bio,
+        'profession': profile.profession,
+        'education': profile.education,
+        'city': profile.city,
+        'interests': profile.interests,
+      });
+      await ApiClient.instance.verifyBiometrics(
+        isVoiceVerified: profile.isVoiceVerified,
+        isFaceVerified: profile.isFaceVerified,
+      );
+      await AppDataService.instance.hydrateAllFromBackend();
+    } catch (_) {}
+
+    if (!mounted) return;
     widget.onComplete?.call(profile);
 
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(

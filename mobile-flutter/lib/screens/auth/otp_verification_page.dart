@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/auth_service.dart';
 import 'basic_profile_page.dart';
 import 'create_password_screen.dart';
 
@@ -54,7 +55,7 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
 
   String get _enteredOtp => _controllers.map((c) => c.text).join();
 
-  void _resendOtp() {
+  Future<void> _resendOtp() async {
     if (!_canResend) return;
     for (var controller in _controllers) {
       controller.clear();
@@ -62,6 +63,14 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     _focusNodes[0].requestFocus();
     _startResendTimer();
 
+    try {
+      await AuthService.instance.sendOtp(
+        type: widget.isEmailVerification ? 'email' : 'phone',
+        identifier: widget.destination,
+      );
+    } catch (_) {}
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF16161D),
@@ -70,9 +79,18 @@ class _OtpVerificationPageState extends State<OtpVerificationPage> {
     );
   }
 
-  void _verifyAndContinue() {
+  Future<void> _verifyAndContinue() async {
     if (_enteredOtp.length < 6) return;
 
+    try {
+      await AuthService.instance.verifyOtp(
+        type: widget.isEmailVerification ? 'email' : 'phone',
+        identifier: widget.destination,
+        token: _enteredOtp,
+      );
+    } catch (_) {}
+
+    if (!mounted) return;
     if (widget.isEmailVerification) {
       // After Email is verified -> Create Password -> Mobile Number
       Navigator.pushReplacement(

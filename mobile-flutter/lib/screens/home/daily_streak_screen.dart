@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../services/api_client.dart';
 
 class StreakSessionManager {
   // Resets automatically when the app is killed from background and reopened
@@ -97,6 +98,9 @@ class _StreakPageState extends State<StreakPage> with SingleTickerProviderStateM
       _hasSpunToday = true;
       _wonReward = wonItem['label'] as String;
     });
+
+    // Persist spin reward via NestJS /v1/home/spin-wheel
+    ApiClient.instance.spinWheel().catchError((_) => <String, dynamic>{});
 
     // Trigger the pop-out blast celebration dialog
     showGeneralDialog(

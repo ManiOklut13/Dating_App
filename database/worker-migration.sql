@@ -15,7 +15,7 @@
 
 CREATE TABLE IF NOT EXISTS media_moderation (
     asset_id          UUID PRIMARY KEY,
-    user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id           UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
     status            VARCHAR(20) NOT NULL
                           CHECK (status IN ('approved', 'blocked', 'pending_review')),
     safe_search_adult VARCHAR(20) NOT NULL DEFAULT 'UNKNOWN',
@@ -59,7 +59,7 @@ CREATE POLICY "user_read_own_media_moderation"
 
 CREATE TABLE IF NOT EXISTS contact_guard_audits (
     id                BIGSERIAL PRIMARY KEY,
-    user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id           UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
     conversation_id   UUID NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
     detected_type     VARCHAR(32) NOT NULL
                           CHECK (detected_type IN ('phone_number', 'social_handle', 'external_url')),
@@ -100,7 +100,7 @@ CREATE POLICY "user_read_own_contact_guard_audits"
 
 CREATE TABLE IF NOT EXISTS notifications (
     id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    recipient_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id  UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
     category      VARCHAR(20) NOT NULL
                       CHECK (category IN ('match', 'message', 'call', 'system')),
     title         VARCHAR(128) NOT NULL,
@@ -151,7 +151,7 @@ COMMENT ON TABLE notifications IS
 
 CREATE TABLE IF NOT EXISTS device_tokens (
     id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id       UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
     token         TEXT NOT NULL,
     platform      VARCHAR(20) NOT NULL
                       CHECK (platform IN ('android', 'ios', 'web')),

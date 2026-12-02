@@ -22,6 +22,7 @@ class DateProposedScreen extends StatelessWidget {
     required this.todos,
     this.mode = DateMode.virtual,
     this.fromChat = false,
+    this.meetupId,
   });
 
   final ChatConversationModel? partner;
@@ -36,6 +37,7 @@ class DateProposedScreen extends StatelessWidget {
   final List<dynamic> todos;
   final DateMode mode;
   final bool fromChat;
+  final String? meetupId;
 
   void _backToChat(BuildContext context) {
     Navigator.of(context).maybePop();
@@ -110,6 +112,7 @@ class DateProposedScreen extends StatelessWidget {
                         highlights: const [],
                         memoryNote: proposalNotes,
                         shareToggle: true,
+                        meetupId: meetupId,
                       ),
                     ),
                   );

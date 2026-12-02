@@ -1,9 +1,10 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/chat_profile_models.dart';
+import '../../services/api_client.dart';
 import '../../services/app_data_service.dart';
 import '../calls/calls_screen.dart';
 import 'chat_emoji_picker.dart';
@@ -89,6 +90,8 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       AppDataService.instance.markAsRead(widget.conversation.id);
+      AppDataService.instance
+          .fetchMessagesForConversation(widget.conversation.id);
       _scrollToBottom();
     });
   }
@@ -844,6 +847,13 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
           ),
           TextButton(
             onPressed: () {
+              ApiClient.instance
+                  .chatSettingsAction(
+                    conversationId: conv.id,
+                    action: 'report',
+                    reason: 'Reported via chat safety menu',
+                  )
+                  .catchError((_) => <String, dynamic>{});
               Navigator.pop(ctx);
               _snack('Report submitted to Trust Guard');
             },

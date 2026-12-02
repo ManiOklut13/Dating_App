@@ -16,6 +16,7 @@ import 'message_request_screen.dart';
 import 'rubies_screen.dart';
 import 'notifications_screen.dart';
 import '../calls/live_interactive_call_screen.dart';
+import '../../services/api_client.dart';
 import '../../services/app_state_provider.dart';
 
 class DiscoveryTabScreen extends ConsumerStatefulWidget {
@@ -92,8 +93,12 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     },
   ];
 
-  // Discovery Stack Profiles (shared 24-profile catalog)
-  List<Map<String, dynamic>> get _allProfiles => kDiscoveryProfiles;
+  // Discovery Stack Profiles (backend deck merged with shared catalog fallback)
+  List<Map<String, dynamic>> _remoteProfiles = [];
+  bool _pendingSparkSwipe = false;
+
+  List<Map<String, dynamic>> get _allProfiles =>
+      _remoteProfiles.isNotEmpty ? _remoteProfiles : kDiscoveryProfiles;
 
   List<Map<String, dynamic>> get _profiles {
     if (_activeFilters == null) return _allProfiles;
@@ -144,10 +149,72 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     _photoStatusCtrl.forward();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadBackendDeck();
       if (mounted && StreakSessionManager.shouldShowStreakPopup()) {
         _showDailyStreakDialog(context);
       }
     });
+  }
+
+  Future<void> _loadBackendDeck({
+    double? radiusKm,
+    int? minAge,
+    int? maxAge,
+  }) async {
+    try {
+      final resp = await ApiClient.instance.getDiscoveryDeck(
+        radiusKm: radiusKm,
+        minAge: minAge,
+        maxAge: maxAge,
+      );
+      final rawDeck = resp['deck'];
+      if (rawDeck is List && rawDeck.isNotEmpty) {
+        final mapped = <Map<String, dynamic>>[];
+        for (int i = 0; i < rawDeck.length; i++) {
+          final item = rawDeck[i];
+          if (item is! Map) continue;
+          final m = Map<String, dynamic>.from(item);
+          final fallback = kDiscoveryProfiles[i % kDiscoveryProfiles.length];
+          final name = (m['nickname'] ?? fallback['name']).toString();
+          final photosRaw = m['photos'];
+          final List<String> imageUrls = photosRaw is List && photosRaw.isNotEmpty
+              ? photosRaw
+                  .map((p) => p is Map
+                      ? (p['photo_uri'] ?? '').toString()
+                      : p.toString())
+                  .where((u) => u.isNotEmpty)
+                  .toList()
+              : (fallback['imageUrls'] as List<dynamic>).cast<String>();
+          mapped.add({
+            ...fallback,
+            'id': (m['user_id'] ?? m['id'] ?? fallback['id'] ?? 'cand-$i')
+                .toString(),
+            'user_id': (m['user_id'] ?? m['id'] ?? '').toString(),
+            'name': name,
+            'age': int.tryParse((m['age'] ?? '').toString()) ??
+                (fallback['age'] as int),
+            'city': (m['city'] ?? fallback['city']).toString(),
+            'bio': (m['bio'] ?? fallback['bio']).toString(),
+            'job': (m['profession'] ?? m['job'] ?? fallback['job']).toString(),
+            'verified': m['is_verified'] == true || fallback['verified'] == true,
+            'distanceKm':
+                double.tryParse((m['distance_km'] ?? '').toString())?.round() ??
+                    (fallback['distanceKm'] as int),
+            'imageUrl': imageUrls.isNotEmpty
+                ? imageUrls.first
+                : fallback['imageUrl'],
+            'imageUrls': imageUrls,
+          });
+        }
+        if (mounted && mapped.isNotEmpty) {
+          setState(() {
+            _remoteProfiles = [...mapped, ...kDiscoveryProfiles];
+          });
+        }
+      }
+    } catch (_) {
+      // Fallback gracefully to local kDiscoveryProfiles
+    }
   }
 
   @override
@@ -344,17 +411,43 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     }
     _resetPhotoStatus();
 
-    // 25% chance of triggering mutual match celebration modal on Like
-    if (wasLiked && mounted && (DateTime.now().millisecond % 4 == 0)) {
-      showDialog(
-        context: context,
-        builder: (_) => MatchModal(
-          matchedName: swipedProfile['name'] as String,
-          matchedAvatar: swipedProfile['imageUrl'] as String,
-          onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
-        ),
-      );
-    }
+    // Persist swipe to NestJS + Supabase (/v1/swipes)
+    final targetId = (swipedProfile['user_id'] ??
+            swipedProfile['id'] ??
+            '22222222-2222-2222-2222-222222222222')
+        .toString();
+    final swipeAction = _pendingSparkSwipe
+        ? 'spark'
+        : (wasLiked ? 'like' : 'dislike');
+    _pendingSparkSwipe = false;
+
+    ApiClient.instance
+        .recordSwipe(targetId: targetId, action: swipeAction)
+        .then((resp) {
+      if (!mounted) return;
+      if (resp['is_match'] == true) {
+        showDialog(
+          context: context,
+          builder: (_) => MatchModal(
+            matchedName: swipedProfile['name'] as String,
+            matchedAvatar: swipedProfile['imageUrl'] as String,
+            onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
+          ),
+        );
+      }
+    }).catchError((_) {
+      // Offline fallback match modal celebration on random Like
+      if (wasLiked && mounted && (DateTime.now().millisecond % 4 == 0)) {
+        showDialog(
+          context: context,
+          builder: (_) => MatchModal(
+            matchedName: swipedProfile['name'] as String,
+            matchedAvatar: swipedProfile['imageUrl'] as String,
+            onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
+          ),
+        );
+      }
+    });
   }
 
   void _triggerActionSwipe({
@@ -389,6 +482,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
 
   void _handleSpark(Map<String, dynamic> profile, Size screenSize) {
     if (_isAnimatingCard) return;
+    _pendingSparkSwipe = true;
     final navigator = Navigator.of(context, rootNavigator: true);
     showDialog(
       context: context,
@@ -431,6 +525,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     }
     _resetPhotoStatus();
     _animateToOffset(Offset.zero);
+    ApiClient.instance.revertSwipe().catchError((_) => <String, dynamic>{});
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -539,6 +634,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
 
     // Snap smoothly back to center
     _animateToOffset(Offset.zero);
+    ApiClient.instance.revertSwipe().catchError((_) => <String, dynamic>{});
   }
 
   @override

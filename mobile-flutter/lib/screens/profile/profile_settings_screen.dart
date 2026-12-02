@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/app_data_service.dart';
 import '../../services/app_state_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/theme_provider.dart';
 import '../../services/theme_service.dart';
 import 'profile_models.dart';
@@ -70,6 +71,8 @@ class ProfileSettingsScreen extends ConsumerWidget {
 
     if (shouldLogout != true || !context.mounted) return;
 
+    await AuthService.instance.logout();
+    if (!context.mounted) return;
     // Existing auth state lives in app_state_provider; we only read it.
     ref.read(appStateProvider.notifier)
       ..setAuthenticated(false)

@@ -5,7 +5,9 @@ import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../data/profiles_data.dart';
 import '../../models/chat_profile_models.dart';
+import '../../services/api_client.dart';
 import '../../services/app_data_service.dart';
+import '../../services/app_state_provider.dart';
 import '../../services/chat_list_provider.dart';
 import 'date_plan_models.dart';
 import 'plan_date_chooser_sheet.dart';
@@ -228,7 +230,7 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
     });
   }
 
-  void _sendInvite() {
+  Future<void> _sendInvite() async {
     final now = DateTime.now();
     final invite = DateInvite(
       id: 'invite-${now.microsecondsSinceEpoch}',
@@ -246,6 +248,38 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
       'Date invite: ${_type.label} · ${invite.modeLabel}',
       type: 'date_plan',
     );
+
+    String? createdMeetupId;
+    try {
+      final resp = await ApiClient.instance.scheduleMeetup({
+        'match_id': 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        'partner_user_id': '22222222-2222-2222-2222-222222222222',
+        'date_mode': _mode == DateMode.virtual ? 'online' : 'offline',
+        'date_type': _type.label.toLowerCase().replaceAll(' ', '_'),
+        'scheduled_start_at': _dateTime.toIso8601String(),
+        'scheduled_end_at':
+            _dateTime.add(Duration(minutes: _duration)).toIso8601String(),
+        'venue_name': _mode == DateMode.offline ? _selectedSpot : null,
+        'dress_code': _selectedDressCode,
+        'proposer_custom_notes': _proposalNotesCtrl.text,
+        'split_bill_config': {
+          'proposer_percent': _proposerPercent,
+          'partner_percent': 100 - _proposerPercent,
+        },
+        'todo_list': _todos
+            .map((t) => {'text': t.text, 'is_completed': t.done})
+            .toList(),
+      });
+      final meetupObj = resp['meetup'];
+      if (meetupObj is Map && meetupObj['id'] != null) {
+        createdMeetupId = meetupObj['id'].toString();
+      } else if (resp['id'] != null) {
+        createdMeetupId = resp['id'].toString();
+      }
+      ref.read(appStateProvider.notifier).hydrateFromBackend();
+    } catch (_) {}
+
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => DateProposedScreen(
@@ -261,6 +295,7 @@ class _PlanDateScreenState extends ConsumerState<PlanDateScreen> {
           todos: List<TodoItem>.from(_todos),
           mode: _mode,
           fromChat: widget.fromChat,
+          meetupId: createdMeetupId,
         ),
       ),
     );
