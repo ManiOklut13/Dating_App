@@ -25,6 +25,7 @@ import 'screens/auth/sign_up_page.dart';
 import 'screens/home/profile_swipe_deck_screen.dart';
 import 'screens/auth/create_password_screen.dart';
 import 'screens/auth/phone_entry_page.dart';
+import 'services/api_client.dart';
 import 'services/app_data_service.dart';
 import 'services/app_theme.dart';
 import 'services/secure_token_storage.dart';
@@ -49,6 +50,13 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Supabase initialization warning: $e');
   }
+
+  try {
+    final savedApiUrl = await SecureTokenStorage.instance.getSavedApiBaseUrl();
+    if (savedApiUrl != null && savedApiUrl.trim().isNotEmpty) {
+      await ApiClient.instance.updateBaseUrl(savedApiUrl);
+    }
+  } catch (_) {}
 
   bool hasExistingSession = false;
   try {

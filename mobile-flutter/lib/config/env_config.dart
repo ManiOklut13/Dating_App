@@ -22,8 +22,8 @@ class EnvConfig {
   static const String _dartDefineSupabaseAnonKey =
       String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  late final String _apiBaseUrl;
-  late final String _wsBaseUrl;
+  late String _apiBaseUrl;
+  late String _wsBaseUrl;
   late final String _supabaseUrl;
   late final String _supabaseAnonKey;
 
@@ -84,6 +84,13 @@ class EnvConfig {
 
   /// Base URL for the NestJS REST API (`http://10.0.2.2:8080` on Android emulator).
   String get apiBaseUrl => _apiBaseUrl;
+
+  void setRuntimeApiBaseUrl(String url) {
+    final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isNotEmpty) {
+      _apiBaseUrl = trimmed;
+    }
+  }
 
   /// Base URL for the Go Real-Time WebSocket server (`ws://10.0.2.2:8081` on Android emulator).
   String get wsBaseUrl => _wsBaseUrl;

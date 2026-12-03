@@ -13,6 +13,7 @@ class SecureTokenStorage {
   static const String _keyRefreshToken = 'younme_refresh_token';
   static const String _keyUserId = 'younme_user_id';
   static const String _keyUserEmail = 'younme_user_email';
+  static const String _keyApiBaseUrl = 'younme_api_base_url';
 
   // In-memory cache for fast synchronous access & headless fallback
   String? _cachedAccessToken;
@@ -88,6 +89,25 @@ class SecureTokenStorage {
       return _cachedUserEmail;
     } catch (_) {
       return _cachedUserEmail;
+    }
+  }
+
+  Future<void> saveApiBaseUrl(String? url) async {
+    try {
+      final clean = (url ?? '').trim();
+      if (clean.isEmpty) {
+        await _storage.delete(key: _keyApiBaseUrl);
+      } else {
+        await _storage.write(key: _keyApiBaseUrl, value: clean);
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> getSavedApiBaseUrl() async {
+    try {
+      return await _storage.read(key: _keyApiBaseUrl);
+    } catch (_) {
+      return null;
     }
   }
 

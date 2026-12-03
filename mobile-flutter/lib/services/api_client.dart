@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide MultipartFile;
 
+import '../config/env_config.dart';
 import 'api_config.dart';
 import 'secure_token_storage.dart';
 
@@ -37,6 +38,7 @@ class ApiClient {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          'bypass-tunnel-reminder': 'true',
         },
       ),
     );
@@ -131,6 +133,12 @@ class ApiClient {
         },
       ),
     );
+  }
+
+  Future<void> updateBaseUrl(String url) async {
+    EnvConfig().setRuntimeApiBaseUrl(url);
+    dio.options.baseUrl = EnvConfig().apiBaseUrl;
+    await SecureTokenStorage.instance.saveApiBaseUrl(EnvConfig().apiBaseUrl);
   }
 
   Future<String?> resolveUserId() async {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../config/env_config.dart';
+import '../../services/api_client.dart';
 import '../../services/app_data_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/secure_token_storage.dart';
@@ -182,6 +184,51 @@ class _SignInScreenState extends State<SignInScreen> {
     }
   }
 
+  void _showServerUrlDialog() {
+    final ctrl = TextEditingController(text: EnvConfig().apiBaseUrl);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Server URL'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your live backend URL (no app rebuild needed):',
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                hintText: 'https://younme-api-demo.loca.lt',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final next = ctrl.text.trim();
+              if (next.isNotEmpty) {
+                await ApiClient.instance.updateBaseUrl(next);
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) setState(() => _errorMessage = '');
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -245,6 +292,16 @@ class _SignInScreenState extends State<SignInScreen> {
                           letterSpacing: 0.8,
                           color: theme.colorScheme.primary,
                         ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Configure Server URL',
+                        icon: Icon(
+                          Icons.dns_outlined,
+                          size: 18,
+                          color: theme.colorScheme.onSurface.withOpacity(0.55),
+                        ),
+                        onPressed: _showServerUrlDialog,
                       ),
                     ],
                   ),
@@ -329,12 +386,35 @@ class _SignInScreenState extends State<SignInScreen> {
                 const Icon(Icons.error_outline, size: 16, color: Colors.redAccent),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    _errorMessage,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? Colors.red.shade300 : Colors.red.shade800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _errorMessage,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.red.shade300 : Colors.red.shade800,
+                        ),
+                      ),
+                      if (_errorMessage.toLowerCase().contains('timeout') ||
+                          _errorMessage.toLowerCase().contains('connection') ||
+                          _errorMessage.toLowerCase().contains('network'))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: GestureDetector(
+                            onTap: _showServerUrlDialog,
+                            child: Text(
+                              'Change Server URL (${EnvConfig().apiBaseUrl})',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                decoration: TextDecoration.underline,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
