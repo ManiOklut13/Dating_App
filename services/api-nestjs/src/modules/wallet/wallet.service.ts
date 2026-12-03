@@ -11,12 +11,16 @@ import type { WalletTxType } from '../../database/db.js';
 
 const DEFAULT_USER_ID = '11111111-1111-1111-1111-111111111111';
 
-// Coin packages (Razorpay bundle catalog)
+// Coin packages & promo codes (unified with plans catalog)
 export const COIN_PACKS = [
-  { id: 'pack_100', name: 'Starter Spark', coins: 100, price_inr: 99, bonus: 0 },
-  { id: 'pack_500', name: 'Popular Flame', coins: 500, price_inr: 399, bonus: 50 },
-  { id: 'pack_1200', name: 'VIP Inferno', coins: 1200, price_inr: 799, bonus: 200 },
+  { id: 'pack_100', aliases: ['pack_starter'], name: 'Starter Spark', coins: 100, price_inr: 99, bonus: 0, plan_type: 'coin_pack' },
+  { id: 'pack_500', aliases: ['pack_popular'], name: 'Popular Flame', coins: 500, price_inr: 399, bonus: 50, plan_type: 'coin_pack' },
+  { id: 'pack_1200', aliases: ['pack_vip'], name: 'VIP Inferno', coins: 1200, price_inr: 799, bonus: 200, plan_type: 'coin_pack' },
 ];
+
+export const ACTIVE_PROMO_CODES: Record<string, { discount_percent: number; label: string }> = {
+  FULL: { discount_percent: 100, label: '100% Off — ₹0 Final Bill' },
+};
 
 @Injectable()
 export class WalletService {
@@ -240,34 +244,154 @@ export class WalletService {
     };
   }
 
+  private resolvePack(packageId?: string) {
+    const key = (packageId || '').trim().toLowerCase();
+    return (
+      COIN_PACKS.find(
+        (p) => p.id === key || p.aliases.includes(key),
+      ) || COIN_PACKS[0]
+    );
+  }
+
+  validatePromoCode(promoCode?: string, packageId?: string) {
+    const code = (promoCode || '').trim().toUpperCase();
+    const pack = this.resolvePack(packageId);
+    const promo = code ? ACTIVE_PROMO_CODES[code] : undefined;
+    if (!promo) {
+      return {
+        success: false,
+        valid: false,
+        promo_code: code,
+        message: 'Invalid promo code',
+        original_amount_inr: pack.price_inr,
+        discount_amount_inr: 0,
+        final_amount_inr: pack.price_inr,
+      };
+    }
+    const discountAmount = Math.round((pack.price_inr * promo.discount_percent) / 100);
+    const finalAmount = Math.max(0, pack.price_inr - discountAmount);
+    return {
+      success: true,
+      valid: true,
+      promo_code: code,
+      discount_percent: promo.discount_percent,
+      label: promo.label,
+      package_id: pack.id,
+      original_amount_inr: pack.price_inr,
+      discount_amount_inr: discountAmount,
+      final_amount_inr: finalAmount,
+    };
+  }
+
   async purchasePackage(body: {
     user_id?: string;
     package_id?: string;
+    promo_code?: string;
     razorpay_payment_id?: string;
     idempotency_key?: string;
   }) {
-    const currentUserId = body?.user_id || DEFAULT_USER_ID;
-    const pack = COIN_PACKS.find((p) => p.id === body?.package_id) || COIN_PACKS[0];
-    const totalCoins = pack.coins + pack.bonus;
-    const paymentRef = body?.razorpay_payment_id || `rzp_pay_${Date.now()}`;
+    const currentUserId = body?.user_id;
+    if (!currentUserId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
 
-    // Execute atomic ledger deposit
-    const ledgerResult = await this.executeAtomicLedgerTransaction(
-      currentUserId,
-      'incoming',
-      'purchase',
-      totalCoins,
-    );
+    const promoCode = (body?.promo_code || '').trim().toUpperCase();
+    const promo = promoCode ? ACTIVE_PROMO_CODES[promoCode] : undefined;
+    if (promoCode && !promo) {
+      throw new HttpException(`Invalid promo code "${promoCode}"`, HttpStatus.BAD_REQUEST);
+    }
 
-    // Record into payment_orders if DB is available
+    let selectedPack: {
+      id: string;
+      plan_uuid?: string;
+      name: string;
+      coins: number;
+      bonus: number;
+      price_inr: number;
+      plan_type: string;
+      duration_days?: number;
+    } = this.resolvePack(body?.package_id);
+
+    if (this.databaseService?.isConnected && body?.package_id) {
+      try {
+        const requestedCode = selectedPack.id;
+        const planRes = await this.databaseService.query(
+          `SELECT id, plan_type, plan_code, plan_title, price_inr, coin_amount, duration_days, features_json
+           FROM plans
+           WHERE (plan_code = $1 OR plan_code = $2 OR id::text = $1) AND is_active = true
+           LIMIT 1`,
+          [body.package_id.trim(), requestedCode],
+        );
+        if (planRes.rows.length > 0) {
+          const row = planRes.rows[0];
+          const bonus = Number(row.features_json?.bonus || 0);
+          selectedPack = {
+            id: row.plan_code,
+            plan_uuid: row.id,
+            name: row.plan_title,
+            coins: Number(row.coin_amount || 0),
+            bonus,
+            price_inr: Number(row.price_inr || 0),
+            plan_type: row.plan_type,
+            duration_days: Number(row.duration_days || 0),
+          };
+        }
+      } catch (err: any) {
+        this.logger.debug(`plans lookup notice: ${err.message}`);
+      }
+    }
+
+    const totalCoins = selectedPack.plan_type === 'subscription'
+      ? selectedPack.coins
+      : selectedPack.coins + (selectedPack.bonus || 0);
+    const originalAmount = selectedPack.price_inr;
+    const discountAmount = promo
+      ? Math.round((originalAmount * promo.discount_percent) / 100)
+      : 0;
+    const finalAmount = Math.max(0, originalAmount - discountAmount);
+
+    const paymentRef =
+      finalAmount === 0
+        ? `promo_${promoCode}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+        : body?.razorpay_payment_id || `rzp_pay_${Date.now()}`;
+
+    // Execute atomic ledger deposit when coins > 0
+    const ledgerResult =
+      totalCoins > 0
+        ? await this.executeAtomicLedgerTransaction(
+            currentUserId,
+            'incoming',
+            'purchase',
+            totalCoins,
+          )
+        : {
+            success: true,
+            txId: `tx_${Date.now()}`,
+            balance: (await this.getWallet(currentUserId)).balance,
+            balanceAfter: (await this.getWallet(currentUserId)).balance,
+            direction: 'incoming',
+            txType: 'purchase',
+          };
+
+    // Record into payment_orders (and user_subscriptions if subscription) in PostgreSQL
     if (this.databaseService?.isConnected) {
       try {
-        await this.databaseService.query(
-          `INSERT INTO payment_orders (id, user_id, gateway_order_id, amount_fiat_type, amount, status, created_at)
-           VALUES (gen_random_uuid(), $1, $2, 'inr', $3, 'success', now())
-           ON CONFLICT (gateway_order_id) DO NOTHING`,
-          [currentUserId, paymentRef, pack.price_inr],
+        const orderRes = await this.databaseService.query(
+          `INSERT INTO payment_orders (id, user_id, gateway_order_id, plan_id, amount_fiat_type, amount, status, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'inr', $4, 'success', now())
+           ON CONFLICT (gateway_order_id) DO NOTHING
+           RETURNING id`,
+          [currentUserId, paymentRef, selectedPack.plan_uuid || null, finalAmount],
         );
+
+        if (selectedPack.plan_type === 'subscription' && selectedPack.plan_uuid) {
+          const days = selectedPack.duration_days || 30;
+          await this.databaseService.query(
+            `INSERT INTO user_subscriptions (id, user_id, plan_id, payment_order_id, status, autopay, started_at, expires_at)
+             VALUES (gen_random_uuid(), $1, $2, $3, 'active', false, now(), now() + ($4 || ' days')::interval)`,
+            [currentUserId, selectedPack.plan_uuid, orderRes.rows[0]?.id || null, days],
+          );
+        }
       } catch (err: any) {
         this.logger.debug(`payment_order insert notice: ${err.message}`);
       }
@@ -275,7 +399,15 @@ export class WalletService {
 
     return {
       success: true,
-      message: `Successfully credited ${totalCoins} coins to wallet!`,
+      message:
+        promoCode === 'FULL'
+          ? `Promo FULL applied (₹0 bill)! Credited ${totalCoins} Rubies to wallet.`
+          : `Successfully credited ${totalCoins} coins to wallet!`,
+      package_id: selectedPack.id,
+      promo_code: promoCode || null,
+      original_amount_inr: originalAmount,
+      discount_amount_inr: discountAmount,
+      final_amount_inr: finalAmount,
       coins_added: totalCoins,
       new_balance: ledgerResult.balance,
       tx_id: ledgerResult.txId,

@@ -40,7 +40,7 @@ class CallHistoryEntry {
     required this.direction,
     required this.timestamp,
     required this.duration,
-    this.isDemo = true,
+    this.isDemo = false,
   });
 
   /// Human-readable duration string, e.g. "2:34".
@@ -75,41 +75,5 @@ class CallHistoryEntry {
   }
 }
 
-/// Static demo roster — mirrors the web-app mock data users.
-final List<CallUser> kDemoUsers = [
-  const CallUser(
-    id: '22222222-2222-2222-2222-222222222222',
-    name: 'Ananya Sharma',
-    avatarUrl: null, // local asset not bundled; avatar widget falls back to initials
-    isVerified: true,
-    city: 'Bandra, Mumbai',
-  ),
-  const CallUser(
-    id: 'user-riya-2',
-    name: 'Riya Sen',
-    avatarUrl: null,
-    isVerified: true,
-    city: 'Hauz Khas, Delhi',
-  ),
-  const CallUser(
-    id: 'user-meera-4',
-    name: 'Meera Nair',
-    avatarUrl: null,
-    isVerified: false,
-    city: 'Kochi, Kerala',
-  ),
-  const CallUser(
-    id: 'user-aisha-5',
-    name: 'Aisha Khan',
-    avatarUrl: null,
-    isVerified: true,
-    city: 'Banjara Hills, Hyderabad',
-  ),
-  const CallUser(
-    id: 'user-kabir-6',
-    name: 'Kabir Kapoor',
-    avatarUrl: null,
-    isVerified: true,
-    city: 'Colaba, Mumbai',
-  ),
-];
+/// Empty fallback list — call contacts are loaded from live backend matches.
+final List<CallUser> kDemoUsers = [];

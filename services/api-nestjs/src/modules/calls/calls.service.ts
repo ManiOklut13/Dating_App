@@ -100,8 +100,11 @@ export class CallsService {
     anonymous_avatar?: boolean;
     match_id?: string;
   }) {
-    const currentCaller = body?.caller_id || DEFAULT_CALLER_ID;
-    const targetCallee = body?.callee_id || DEFAULT_CALLEE_ID;
+    const currentCaller = body?.caller_id;
+    const targetCallee = body?.callee_id;
+    if (!currentCaller || !targetCallee) {
+      throw new HttpException('caller_id and callee_id are required', HttpStatus.BAD_REQUEST);
+    }
     const callKind: 'audio' | 'video' | 'random' = body?.kind || 'audio';
     const isRandom = callKind === 'random';
     const isVideo = callKind === 'video';
@@ -486,15 +489,22 @@ export class CallsService {
   }
 
   async randomMatch(body: { user_id?: string; kind?: string }) {
-    const currentUserId = body?.user_id || DEFAULT_CALLER_ID;
-    const kind = (body?.kind as 'audio' | 'video') || 'audio';
+    const currentUserId = body?.user_id;
+    if (!currentUserId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
 
-    // Find candidate for blind random call
-    let partnerId = DEFAULT_CALLEE_ID;
+    // Find candidate for blind random call from live PostgreSQL
+    let partnerId: string | null = null;
     if (this.databaseService?.isConnected) {
       try {
         const candidateRes = await this.databaseService.query(
-          `SELECT user_id FROM user_profiles WHERE user_id != $1 LIMIT 1`,
+          `SELECT u.id AS user_id
+           FROM app_users u
+           JOIN user_profiles p ON p.user_id = u.id
+           WHERE u.id != $1 AND u.account_status = 'active'
+           ORDER BY random()
+           LIMIT 1`,
           [currentUserId],
         );
         if (candidateRes.rows.length > 0) {
@@ -503,6 +513,14 @@ export class CallsService {
       } catch (err: any) {
         this.logger.debug(`Random match DB lookup: ${err.message}`);
       }
+    }
+
+    if (!partnerId) {
+      return {
+        success: false,
+        matched: false,
+        message: 'No other users online right now. Try again shortly.',
+      };
     }
 
     return this.createToken({

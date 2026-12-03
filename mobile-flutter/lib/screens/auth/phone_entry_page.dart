@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../services/auth_service.dart';
+import '../../services/onboarding_draft.dart';
 import 'basic_profile_page.dart';
+import 'otp_verification_page.dart';
 
 class PhoneEntryPage extends StatefulWidget {
   final bool startedWithEmail;
@@ -20,13 +23,43 @@ class _PhoneEntryPageState extends State<PhoneEntryPage> {
 
   bool get _isValidPhone => _phoneController.text.trim().length == 10;
 
-  void _onContinue() {
+  Future<void> _onContinue() async {
     if (!_isValidPhone) return;
     FocusScope.of(context).unfocus();
+    final digits = _phoneController.text.trim();
+    OnboardingDraft.instance.countryCode = _countryCode;
+    OnboardingDraft.instance.phone = '$_countryCode$digits';
+
+    if (!widget.startedWithEmail) {
+      try {
+        await AuthService.instance.sendOtp(
+          type: 'phone',
+          identifier: '$_countryCode$digits',
+        );
+      } catch (_) {}
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OtpVerificationPage(
+            destination: '$_countryCode$digits',
+            isEmailVerification: false,
+            startedWithEmail: false,
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const BasicProfilePage(),
+        builder: (_) => BasicProfilePage(
+          initialEmail: OnboardingDraft.instance.email.isNotEmpty
+              ? OnboardingDraft.instance.email
+              : null,
+          initialPhone: '$_countryCode$digits',
+        ),
       ),
     );
   }

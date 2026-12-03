@@ -21,9 +21,9 @@ export const MESSAGE_TYPES = [
 export type MessageType = (typeof MESSAGE_TYPES)[number];
 
 export class SendMessageDto {
+  @IsOptional()
   @IsString({ message: 'room_id must be a string' })
-  @IsNotEmpty({ message: 'room_id cannot be empty' })
-  room_id!: string;
+  room_id?: string;
 
   @IsOptional()
   @IsString({ message: 'sender_id must be a string' })

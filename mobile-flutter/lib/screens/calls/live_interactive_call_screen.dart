@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
 import '../../services/api_client.dart';
+import '../../services/app_data_service.dart';
 
 class LiveInteractiveCallScreen extends StatefulWidget {
   final String userName;
@@ -579,10 +580,10 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Selfie camera simulation (realistic portrait of Aarav or user avatar)
-            const SafeProfileImage(
-              imageUrl:
-                  'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
+            SafeProfileImage(
+              imageUrl: AppDataService.instance.userProfile.photos.isNotEmpty
+                  ? AppDataService.instance.userProfile.photos.first
+                  : '',
               fit: BoxFit.cover,
             ),
             // Pill: • You

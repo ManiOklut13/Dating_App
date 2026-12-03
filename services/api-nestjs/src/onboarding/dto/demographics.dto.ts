@@ -57,14 +57,15 @@ export class DemographicsDto {
   })
   gender: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: ['straight'],
     type: [String],
     description: 'User sexual orientations',
   })
+  @IsOptional()
   @IsArray({ message: 'sexual_orientations must be an array of strings' })
   @IsString({ each: true })
-  sexual_orientations: string[];
+  sexual_orientations?: string[];
 
   @ApiPropertyOptional({
     example: 'straight',
@@ -73,13 +74,14 @@ export class DemographicsDto {
   @IsOptional()
   orientation?: string | string[];
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: ['coffee', 'techno', 'running'],
     type: [String],
     description: 'User interests and lifestyle tags',
   })
+  @IsOptional()
   @IsArray({ message: 'interests must be an array of strings' })
   @IsString({ each: true })
-  interests: string[];
+  interests?: string[];
 }
 

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../data/chat_conversations.dart';
 import '../models/chat_profile_models.dart';
 import 'api_client.dart';
 
@@ -8,36 +8,28 @@ class AppDataService extends ChangeNotifier {
   static final AppDataService instance = AppDataService._internal();
   AppDataService._internal();
 
-  UserProfileModel _userProfile = const UserProfileModel(
-    id: '11111111-1111-1111-1111-111111111111',
-    name: 'Alex',
-    age: 25,
-    city: 'Hyderabad, India',
-    bio:
-        'Product designer obsessed with minimalist architecture, vintage mechanical keyboards, and finding the best filter coffee in Hyderabad. Always down for spontaneous sunset drives.',
-    profession: 'Senior Product Designer',
-    company: 'Aura Studio',
-    education: 'B.Des in Visual Design, NID',
-    isVerified: true,
+  static const UserProfileModel _emptyProfile = UserProfileModel(
+    id: '',
+    name: '',
+    age: 18,
+    city: '',
+    bio: '',
+    profession: '',
+    company: '',
+    education: '',
+    isVerified: false,
     isOnline: true,
-    coinBalance: 250,
-    photos: [
-      'assets/images/aditya.jpg',
-      'assets/images/ananya.jpg',
-      'assets/images/riya.jpg',
-      'assets/images/rohit.jpg',
-    ],
-    interests: ['Music', 'Travel', 'Photography', 'Art', 'Fitness', 'Coffee'],
-    personalPrompt: {
-      'question': 'The key to my heart is...',
-      'answer': 'A curated Spotify indie playlist and secret cafe spots',
-    },
+    coinBalance: 0,
+    photos: [],
+    interests: [],
+    personalPrompt: {},
   );
+
+  UserProfileModel _userProfile = _emptyProfile;
 
   UserProfileModel get userProfile => _userProfile;
 
-  List<ChatConversationModel> _conversations =
-      List<ChatConversationModel>.from(mockChatConversations);
+  List<ChatConversationModel> _conversations = [];
 
   List<ChatConversationModel> get conversations => _conversations;
 
@@ -45,6 +37,14 @@ class AppDataService extends ChangeNotifier {
   List<Map<String, dynamic>> get icebreakers => _icebreakers;
 
   String? lastError;
+
+  void reset() {
+    _userProfile = _emptyProfile;
+    _conversations = [];
+    _icebreakers = const [];
+    lastError = null;
+    notifyListeners();
+  }
 
   Future<void> hydrateAllFromBackend() async {
     await Future.wait([
@@ -70,7 +70,9 @@ class AppDataService extends ChangeNotifier {
       try {
         final walletResp = await ApiClient.instance.getWallet();
         final w = walletResp['wallet'];
-        if (w is Map && w['coin_balance'] != null) {
+        if (walletResp['balance'] != null) {
+          coins = int.tryParse(walletResp['balance'].toString());
+        } else if (w is Map && w['coin_balance'] != null) {
           coins = int.tryParse(w['coin_balance'].toString());
         } else if (walletResp['coin_balance'] != null) {
           coins = int.tryParse(walletResp['coin_balance'].toString());
@@ -94,17 +96,51 @@ class AppDataService extends ChangeNotifier {
           ? rawInterests.map((e) => e.toString()).toList()
           : _userProfile.interests;
 
-      final firstName = (profile['first_name'] ??
+      String resolvedName = (profile['first_name'] ??
               profile['nickname'] ??
               profile['name'] ??
-              _userProfile.name)
-          .toString();
+              user['first_name'] ??
+              user['nickname'] ??
+              '')
+          .toString()
+          .trim();
+
+      if (resolvedName.isEmpty || resolvedName == 'User' || resolvedName == 'Member') {
+        try {
+          final meta = Supabase.instance.client.auth.currentUser?.userMetadata;
+          final metaName = (meta?['first_name'] ??
+                  meta?['full_name'] ??
+                  meta?['name'] ??
+                  '')
+              .toString()
+              .trim();
+          if (metaName.isNotEmpty) {
+            resolvedName = metaName;
+          }
+        } catch (_) {}
+      }
+
+      if (resolvedName.isEmpty && user['email'] != null) {
+        resolvedName = user['email'].toString().split('@').first;
+      }
+
+      int parsedAge = int.tryParse((profile['age'] ?? '').toString()) ?? 0;
+      if (parsedAge <= 0 && profile['date_of_birth'] != null) {
+        final dob = DateTime.tryParse(profile['date_of_birth'].toString());
+        if (dob != null) {
+          final now = DateTime.now();
+          parsedAge = now.year - dob.year;
+          if (now.month < dob.month ||
+              (now.month == dob.month && now.day < dob.day)) {
+            parsedAge--;
+          }
+        }
+      }
 
       _userProfile = UserProfileModel(
         id: (user['id'] ?? user['uid'] ?? _userProfile.id).toString(),
-        name: firstName.isNotEmpty ? firstName : _userProfile.name,
-        age: int.tryParse((profile['age'] ?? '').toString()) ??
-            _userProfile.age,
+        name: resolvedName.isNotEmpty ? resolvedName : _userProfile.name,
+        age: parsedAge > 0 ? parsedAge : _userProfile.age,
         city: (profile['city'] ?? _userProfile.city).toString(),
         bio: (profile['bio'] ?? _userProfile.bio).toString(),
         profession:
@@ -113,8 +149,7 @@ class AppDataService extends ChangeNotifier {
         company: (profile['company'] ?? _userProfile.company).toString(),
         education:
             (profile['education'] ?? _userProfile.education).toString(),
-        isVerified:
-            profile['is_verified'] == true || _userProfile.isVerified,
+        isVerified: profile['is_verified'] == true,
         isOnline: true,
         coinBalance: coins ?? _userProfile.coinBalance,
         photos: parsedPhotos.isNotEmpty ? parsedPhotos : _userProfile.photos,
@@ -131,6 +166,8 @@ class AppDataService extends ChangeNotifier {
     _userProfile = updated;
     notifyListeners();
     ApiClient.instance.updateProfile({
+      if (updated.name.trim().isNotEmpty) 'first_name': updated.name.trim(),
+      if (updated.name.trim().isNotEmpty) 'nickname': updated.name.trim(),
       'bio': updated.bio,
       'city': updated.city,
       'profession': updated.profession,
@@ -171,7 +208,7 @@ class AppDataService extends ChangeNotifier {
     try {
       final resp = await ApiClient.instance.getConversations();
       final rawConvs = resp['conversations'];
-      if (rawConvs is List && rawConvs.isNotEmpty) {
+      if (rawConvs is List) {
         final List<ChatConversationModel> loaded = [];
         for (final item in rawConvs) {
           if (item is! Map) continue;
@@ -184,14 +221,7 @@ class AppDataService extends ChangeNotifier {
               : null;
           final rawAvatar =
               (map['counterpart_avatar'] ?? '').toString().trim();
-          final String? normalizedAvatar = rawAvatar.isEmpty
-              ? null
-              : rawAvatar.startsWith('/ananya') ||
-                      rawAvatar.startsWith('/riya') ||
-                      rawAvatar.startsWith('/rohit') ||
-                      rawAvatar.startsWith('/aditya')
-                  ? 'assets/images$rawAvatar'
-                  : rawAvatar;
+          final String? normalizedAvatar = rawAvatar.isEmpty ? null : rawAvatar;
 
           List<ChatMessageModel> parsedMessages = [];
           try {
@@ -215,36 +245,28 @@ class AppDataService extends ChangeNotifier {
 
           loaded.add(ChatConversationModel(
             id: convId,
-            name: (map['counterpart_nickname'] ?? 'Match').toString(),
-            avatarAsset: normalizedAvatar ?? 'assets/images/ananya.jpg',
-            city: (map['counterpart_city'] ?? 'Mumbai').toString(),
-            age: 24,
-            occupation: 'YoUnMe Match',
-            bio: 'Matched on YoUnMe',
-            interests: const ['Coffee', 'Music', 'Travel'],
+            name: (map['counterpart_nickname'] ?? 'Member').toString(),
+            avatarAsset: normalizedAvatar,
+            city: (map['counterpart_city'] ?? '').toString(),
+            age: int.tryParse((map['counterpart_age'] ?? '').toString()) ?? 24,
+            occupation: (map['counterpart_profession'] ?? 'YoUnMe Match').toString(),
+            bio: (map['counterpart_bio'] ?? '').toString(),
+            interests: const [],
             isVerified: map['counterpart_is_verified'] == true,
             isOnline: true,
             lastMessage:
-                (lastMsgMap?['raw_content'] ?? 'Say hi!').toString(),
+                (lastMsgMap?['raw_content'] ?? 'Matched! Say hello').toString(),
             timestamp: _formatTimestamp(lastMsgMap?['created_at']),
             unreadCount: 0,
             messages: parsedMessages,
           ));
         }
 
-        if (loaded.isNotEmpty) {
-          // Keep existing mock entries below real conversations only if not duplicated
-          final existingIds = loaded.map((c) => c.id).toSet();
-          final merged = [
-            ...loaded,
-            ..._conversations.where((c) => !existingIds.contains(c.id)),
-          ];
-          _conversations = merged;
-          notifyListeners();
-        }
+        _conversations = loaded;
+        notifyListeners();
       }
-    } catch (_) {
-      // Keep local mock/cached conversations on offline fallback
+    } catch (err) {
+      lastError = err.toString();
     }
   }
 
@@ -265,9 +287,7 @@ class AppDataService extends ChangeNotifier {
             senderId: senderId,
             body: (map['raw_content'] ?? '').toString(),
             timestamp: _formatTimestamp(map['created_at']),
-            isMe: senderId == _userProfile.id ||
-                senderId == '11111111-1111-1111-1111-111111111111' ||
-                senderId == 'me',
+            isMe: senderId == _userProfile.id || senderId == 'me',
             type: (map['message_type'] ?? 'text').toString(),
           );
         }).toList();

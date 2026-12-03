@@ -61,15 +61,15 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   @override
   void initState() {
     super.initState();
-    _firstCtrl = TextEditingController(text: widget.initialFirstName ?? 'Aarav');
-    _lastCtrl = TextEditingController(text: widget.initialLastName ?? 'Kapoor');
+    _firstCtrl = TextEditingController(text: widget.initialFirstName ?? '');
+    _lastCtrl = TextEditingController(text: widget.initialLastName ?? '');
     _emailCtrl = TextEditingController(
-      text: widget.initialEmail ?? 'aarav.kapoor@younme.love',
+      text: widget.initialEmail ?? '',
     );
     _phoneCtrl = TextEditingController(
-      text: widget.initialPhone ?? '98765 43210',
+      text: widget.initialPhone ?? '',
     );
-    final pw = widget.initialPassword ?? 'password123';
+    final pw = widget.initialPassword ?? '';
     _createPwCtrl = TextEditingController(text: pw);
     _confirmPwCtrl = TextEditingController(text: pw);
     if (widget.initialAvatar != null) {
@@ -87,7 +87,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   String _birthYear = '2000';
   String _gender = 'Male';
   String _orientation = 'Straight';
-  String _primaryPhoto = 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80';
+  String _primaryPhoto = '';
   final bool _autoEnhanced = true;
   // ignore: unused_field
   bool _bitmojiGenerated = false;
@@ -397,13 +397,16 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       final dobIso =
           '$_birthYear-${_birthMonth.padLeft(2, '0')}-${_birthDay.padLeft(2, '0')}';
       await AuthService.instance.saveOnboardingWizard({
-        'nickname': profile.firstName.isNotEmpty ? profile.firstName : 'Alex',
+        if (profile.firstName.trim().isNotEmpty) 'first_name': profile.firstName.trim(),
+        if (profile.lastName.trim().isNotEmpty) 'last_name': profile.lastName.trim(),
+        if (profile.firstName.trim().isNotEmpty) 'nickname': profile.firstName.trim(),
         'dob': dobIso,
         'gender': profile.gender.toLowerCase(),
         'bio': profile.bio,
         'city': profile.city,
         'languages': profile.languages,
         'liveness_verified': profile.isFaceVerified,
+        'complete_onboarding': true,
       });
       await ApiClient.instance.updateProfile({
         'bio': profile.bio,
@@ -824,17 +827,11 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         _socialButton(
           Icons.facebook,
           'Continue with Facebook',
-          onTap: () {
-            _onSocialPicked(
-              const SystemAccount(
-                email: 'aarav.fb@example.com',
-                firstName: 'Aarav',
-                lastName: 'Kapoor',
-                provider: 'facebook',
-                avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
-              ),
-            );
-          },
+          onTap: () => showSystemAccountPicker(
+            context,
+            provider: 'facebook',
+            onAccountSelected: _onSocialPicked,
+          ),
         ),
         const SizedBox(height: 20),
 

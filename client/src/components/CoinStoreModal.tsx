@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Coins, ShieldCheck, CheckCircle2, ArrowRight } from 'lucide-react';
+import { X, Coins, ShieldCheck, CheckCircle2, ArrowRight, Tag } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { getAuthToken } from '../lib/api';
 
 interface CoinStoreModalProps {
   isOpen: boolean;
@@ -19,36 +20,82 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [cashoutAmount, setCashoutAmount] = useState('500');
-  const [upiId, setUpiId] = useState('creator.arjun@okhdfcbank');
+  const [upiId, setUpiId] = useState('');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const packages = [
-    { id: 'pack_100', name: 'Starter Spark', coins: 100, price: '₹99', bonus: 0, tag: 'Quick Refill' },
-    { id: 'pack_500', name: 'Popular Flame', coins: 500, price: '₹399', bonus: 50, tag: 'Most Popular', highlight: true },
-    { id: 'pack_1200', name: 'VIP Inferno', coins: 1200, price: '₹799', bonus: 200, tag: 'Best Value' },
+    { id: 'pack_100', name: 'Starter Spark', coins: 100, price: '₹99', priceInr: 99, bonus: 0, tag: 'Quick Refill' },
+    { id: 'pack_500', name: 'Popular Flame', coins: 500, price: '₹399', priceInr: 399, bonus: 50, tag: 'Most Popular', highlight: true },
+    { id: 'pack_1200', name: 'VIP Inferno', coins: 1200, price: '₹799', priceInr: 799, bonus: 200, tag: 'Best Value' },
   ];
+
+  const handleApplyPromo = async () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedPromo(null);
+      setPromoMsg(null);
+      return;
+    }
+    try {
+      const token = getAuthToken();
+      const res = await fetch('/v1/wallet/promo/validate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ package_id: 'pack_500', promo_code: code }),
+      });
+      const data = await res.json();
+      if (res.ok && data.valid) {
+        setAppliedPromo(data.promo_code || code);
+        setPromoMsg(data.message || `Promo ${code} applied: 100% off (₹0 bill)!`);
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg(data.message || 'Invalid promo code. Try FULL for ₹0 bill.');
+      }
+    } catch {
+      if (code === 'FULL') {
+        setAppliedPromo('FULL');
+        setPromoMsg('Promo FULL applied: 100% off (₹0 bill)!');
+      } else {
+        setAppliedPromo(null);
+        setPromoMsg('Could not validate promo code.');
+      }
+    }
+  };
 
   const handlePurchase = async (pkg: typeof packages[0]) => {
     setLoading(true);
     setMessage(null);
     try {
+      const token = getAuthToken();
       const res = await fetch('/v1/wallet/purchase', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
-          user_id: '11111111-1111-1111-1111-111111111111',
           package_id: pkg.id,
-          razorpay_payment_id: `rzp_test_${Date.now()}`,
+          ...(appliedPromo ? { promo_code: appliedPromo } : {}),
+          ...(appliedPromo === 'FULL' ? {} : { razorpay_payment_id: `rzp_live_${Date.now()}` }),
         }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         onCoinsUpdated(data.new_balance);
-        setMessage(`🎉 Success! Added ${data.coins_added} coins to your wallet.`);
+        const paid = typeof data.final_amount_inr === 'number' ? data.final_amount_inr : pkg.priceInr;
+        setMessage(`Success! Added ${data.coins_added} coins (Bill: ₹${paid}).`);
         confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+      } else {
+        setMessage(data.message || 'Please sign in first to complete purchase.');
       }
-    } catch (err: any) {
+    } catch {
       setMessage('Transaction failed. Please try again.');
     } finally {
       setLoading(false);
@@ -60,24 +107,27 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
     setLoading(true);
     setMessage(null);
     try {
+      const token = getAuthToken();
       const res = await fetch('/v1/wallet/payout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
-          user_id: '11111111-1111-1111-1111-111111111111',
           coins_to_withdraw: parseInt(cashoutAmount, 10),
           upi_id: upiId,
         }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         onCoinsUpdated(data.remaining_balance);
-        setMessage(`✅ ${data.message}`);
+        setMessage(`${data.message}`);
         confetti({ particleCount: 50, spread: 50 });
       } else {
-        setMessage(`❌ ${data.message || data.error}`);
+        setMessage(`${data.message || data.error || 'Cashout failed'}`);
       }
-    } catch (err: any) {
+    } catch {
       setMessage('Failed to process cashout request.');
     } finally {
       setLoading(false);
@@ -154,6 +204,48 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
         {/* Tab 1: Buy Coin Bundles */}
         {activeSubTab === 'buy' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {/* Promo Code Bar */}
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-soft)', border: '1px solid var(--border-soft)' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <Tag size={15} color="#0095F6" />
+                <input
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value)}
+                  placeholder="Promo code (enter FULL for ₹0 bill)"
+                  style={{
+                    flex: 1,
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-primary)',
+                    fontSize: '13px',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPromo}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#0095F6',
+                    color: '#fff',
+                    fontWeight: 700,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+              {promoMsg && (
+                <div style={{ marginTop: '6px', fontSize: '12px', color: appliedPromo ? '#22c55e' : '#ef4444' }}>
+                  {promoMsg}
+                </div>
+              )}
+            </div>
+
             {packages.map((pkg) => (
               <div
                 key={pkg.id}
@@ -163,15 +255,15 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                   justifyContent: 'space-between',
                   padding: '16px',
                   borderRadius: 'var(--radius-md)',
-                  background: pkg.highlight ? 'rgba(255, 45, 85, 0.1)' : 'var(--surface-soft)',
-                  border: pkg.highlight ? '1px solid rgba(255, 45, 85, 0.4)' : '1px solid var(--border-glass)',
+                  background: pkg.highlight ? 'rgba(225, 48, 108, 0.08)' : 'var(--surface-soft)',
+                  border: pkg.highlight ? '1px solid rgba(225, 48, 108, 0.35)' : '1px solid var(--border-glass)',
                   transition: 'transform var(--transition-fast)',
                 }}
               >
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontWeight: 700, fontSize: '15px' }}>{pkg.name}</span>
-                    <span style={{ fontSize: '11px', background: pkg.highlight ? 'var(--gradient-flame)' : 'var(--surface-hover)', padding: '2px 8px', borderRadius: 'var(--radius-full)', fontWeight: 600, color: pkg.highlight ? '#ffffff' : 'inherit' }}>
+                    <span style={{ fontSize: '11px', background: pkg.highlight ? '#E1306C' : 'var(--surface-hover)', padding: '2px 8px', borderRadius: 'var(--radius-full)', fontWeight: 600, color: pkg.highlight ? '#ffffff' : 'inherit' }}>
                       {pkg.tag}
                     </span>
                   </div>
@@ -188,7 +280,7 @@ export const CoinStoreModal: React.FC<CoinStoreModalProps> = ({
                   className={pkg.highlight ? 'btn-primary' : 'btn-ghost'}
                   style={{ padding: '8px 16px', fontSize: '13px' }}
                 >
-                  Pay {pkg.price}
+                  {appliedPromo === 'FULL' ? 'Get ₹0' : `Pay ${pkg.price}`}
                 </button>
               </div>
             ))}

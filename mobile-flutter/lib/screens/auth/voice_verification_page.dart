@@ -1,17 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../services/app_state_provider.dart';
+import '../../services/onboarding_draft.dart';
 import '../../services/theme_provider.dart';
 import '../../services/voice_amplitude_recorder.dart';
 import 'final_onboarding_step.dart';
 
-class VoiceVerificationPage extends StatefulWidget {
+class VoiceVerificationPage extends ConsumerStatefulWidget {
   const VoiceVerificationPage({super.key});
 
   @override
-  State<VoiceVerificationPage> createState() => _VoiceVerificationPageState();
+  ConsumerState<VoiceVerificationPage> createState() =>
+      _VoiceVerificationPageState();
 }
 
-class _VoiceVerificationPageState extends State<VoiceVerificationPage> {
+class _VoiceVerificationPageState extends ConsumerState<VoiceVerificationPage> {
   static const int _barCount = 30;
   static const int _maxRecordSeconds = 4;
 
@@ -306,6 +310,7 @@ class _VoiceVerificationPageState extends State<VoiceVerificationPage> {
                 ),
                 onPressed: _isVerified
                     ? () {
+                        OnboardingDraft.instance.isVoiceVerified = true;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -315,9 +320,14 @@ class _VoiceVerificationPageState extends State<VoiceVerificationPage> {
                                   YoUnMeThemeScope.of(context).setThemeMode(mode);
                                 } catch (_) {}
                               },
-                              onEnterHome: () {
-                                Navigator.pushNamedAndRemoveUntil(
-                                  context,
+                              onEnterHome: () async {
+                                final nav = Navigator.of(context);
+                                await OnboardingDraft.instance.submitToBackend();
+                                if (!mounted) return;
+                                ref
+                                    .read(appStateProvider.notifier)
+                                    .setAuthenticated(true);
+                                nav.pushNamedAndRemoveUntil(
                                   '/home',
                                   (route) => false,
                                 );

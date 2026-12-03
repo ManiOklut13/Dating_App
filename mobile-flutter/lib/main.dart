@@ -256,7 +256,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   // ─────────────────────────────────────────────────────────────────────────
   Widget _buildFloatingNavBar(YoUnMeThemeExtension theme) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = Theme.of(context).colorScheme.primary;
     final icons = <IconData, IconData>{
       Icons.local_fire_department_outlined: Icons.local_fire_department,
       Icons.favorite_border: Icons.favorite,
@@ -265,70 +264,54 @@ class _MainShellScreenState extends State<MainShellScreen> {
     };
     final iconEntries = icons.entries.toList();
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF181A24) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: isDark ? Colors.white12 : Colors.grey.shade200,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF000000) : Colors.white,
+        border: Border(
+          top: BorderSide(
+            color: isDark ? const Color(0xFF262626) : const Color(0xFFDBDBDB),
+            width: 0.8,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: primary.withValues(alpha: 0.14),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
         ),
-        child: Row(
-          children: List.generate(4, (i) {
-            final active = _currentIndex == i;
-            return Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _currentIndex = i),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      active ? iconEntries[i].value : iconEntries[i].key,
-                      size: 22,
-                      color: active
-                          ? primary
-                          : (isDark ? const Color(0xFF9CA3AF) : Colors.grey.shade600),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _kTabLabels[i],
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: List.generate(4, (i) {
+              final active = _currentIndex == i;
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _currentIndex = i),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        active ? iconEntries[i].value : iconEntries[i].key,
+                        size: 23,
                         color: active
-                            ? primary
-                            : (isDark ? const Color(0xFF9CA3AF) : Colors.grey.shade600),
+                            ? (isDark ? Colors.white : const Color(0xFF262626))
+                            : (isDark ? const Color(0xFF8E8E8E) : const Color(0xFF737373)),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      height: 3,
-                      width: active ? 30 : 0,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [primary, const Color(0xFFEC4899)],
+                      const SizedBox(height: 3),
+                      Text(
+                        _kTabLabels[i],
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                          color: active
+                              ? (isDark ? Colors.white : const Color(0xFF262626))
+                              : (isDark ? const Color(0xFF8E8E8E) : const Color(0xFF737373)),
                         ),
-                        borderRadius: BorderRadius.circular(2),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         ),
       ),
     );

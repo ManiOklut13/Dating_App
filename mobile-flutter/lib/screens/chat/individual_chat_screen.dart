@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../models/chat_profile_models.dart';
 import '../../services/api_client.dart';
@@ -360,6 +362,39 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
     );
   }
 
+  Future<void> _pickAndSendMedia(ImageSource source, {String caption = 'Photo'}) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 1600);
+      if (picked == null) return;
+      String finalUrl = picked.path;
+      try {
+        final uploadResp = await ApiClient.instance.uploadPhotos([File(picked.path)]);
+        final uploaded = uploadResp['uploaded_urls'] ?? uploadResp['urls'] ?? uploadResp['photos'];
+        if (uploaded is List && uploaded.isNotEmpty) {
+          final first = uploaded.first;
+          if (first is Map && first['photo_uri'] != null) {
+            finalUrl = first['photo_uri'].toString();
+          } else if (first != null) {
+            finalUrl = first.toString();
+          }
+        }
+      } catch (_) {}
+      AppDataService.instance.sendMessage(
+        widget.conversation.id,
+        caption,
+        type: 'image',
+        mediaUrl: finalUrl,
+      );
+      Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not attach media right now')),
+      );
+    }
+  }
+
   void _openCamera() {
     showModalBottomSheet(
       context: context,
@@ -410,13 +445,7 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
               GestureDetector(
                 onTap: () {
                   Navigator.pop(ctx);
-                  AppDataService.instance.sendMessage(
-                    widget.conversation.id,
-                    '📸 Live Camera Photo',
-                    type: 'image',
-                    mediaUrl: 'assets/images/ananya.jpg',
-                  );
-                  Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
+                  _pickAndSendMedia(ImageSource.camera, caption: '📸 Camera Photo');
                 },
                 child: Container(
                   height: 48,
@@ -444,84 +473,7 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
   }
 
   void _openGallery() {
-    const photos = [
-      {'title': 'Sunset Coffee', 'asset': 'assets/images/ananya.jpg'},
-      {'title': 'Art Studio Vibes', 'asset': 'assets/images/riya.jpg'},
-      {'title': 'Weekend Hike', 'asset': 'assets/images/rohit.jpg'},
-      {'title': 'City Lights', 'asset': 'assets/images/aditya.jpg'},
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: _K.panel,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Photos and videos',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => Navigator.pop(ctx),
-                    child: const Icon(Icons.close, size: 20, color: _K.muted),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: photos.length,
-                itemBuilder: (_, i) {
-                  final photo = photos[i];
-                  return GestureDetector(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      AppDataService.instance.sendMessage(
-                        widget.conversation.id,
-                        photo['title']!,
-                        type: 'image',
-                        mediaUrl: photo['asset']!,
-                      );
-                      Future.delayed(
-                        const Duration(milliseconds: 100),
-                        _scrollToBottom,
-                      );
-                    },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.asset(photo['asset']!, fit: BoxFit.cover),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    _pickAndSendMedia(ImageSource.gallery, caption: 'Photo');
   }
 
   void _showProfileSheet() {
@@ -723,7 +675,11 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
   }
 
   void _showInviteSheet() {
-    const inviteLink = 'https://younme.app/invite?code=YOUNME-ALEX-VIP';
+    final uid = AppDataService.instance.userProfile.id;
+    final refCode = uid.isNotEmpty
+        ? uid.replaceAll('-', '').substring(0, uid.length >= 8 ? 8 : uid.length).toUpperCase()
+        : 'YOUNME';
+    final inviteLink = 'https://younme.app/invite?code=$refCode';
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -762,11 +718,11 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         inviteLink,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF9AA2BC),
                         ),
@@ -781,7 +737,7 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
                       ),
                       onPressed: () async {
                         await Clipboard.setData(
-                          const ClipboardData(text: inviteLink),
+                          ClipboardData(text: inviteLink),
                         );
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);

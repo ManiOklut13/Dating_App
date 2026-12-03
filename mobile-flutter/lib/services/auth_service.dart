@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/auth_user_model.dart';
 import 'api_client.dart';
 import 'api_config.dart';
+import 'app_data_service.dart';
+import 'onboarding_draft.dart';
 import 'secure_token_storage.dart';
 
 class AuthService {
@@ -297,9 +299,11 @@ class AuthService {
     }
   }
 
-  /// Logout from both local token store and Supabase session.
+  /// Logout from local token store, cached app state, and Supabase session.
   Future<void> logout() async {
     await SecureTokenStorage.instance.clearSession();
+    AppDataService.instance.reset();
+    OnboardingDraft.instance.clear();
     try {
       await Supabase.instance.client.auth.signOut();
     } catch (_) {}

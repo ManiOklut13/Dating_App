@@ -24,49 +24,12 @@ class SystemAccount {
   String get displayName => '$firstName $lastName';
 }
 
-final List<SystemAccount> kSystemGoogleAccounts = [
-  const SystemAccount(
-    email: 'satyateja.dev@gmail.com',
-    firstName: 'Satya Teja',
-    lastName: 'Dev',
-    provider: 'google',
-    avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
-  ),
-  const SystemAccount(
-    email: 'younme.team@gmail.com',
-    firstName: 'YoUnMe',
-    lastName: 'Official',
-    provider: 'google',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-  ),
-  const SystemAccount(
-    email: 'aarav.kapoor@gmail.com',
-    firstName: 'Aarav',
-    lastName: 'Kapoor',
-    provider: 'google',
-    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80',
-  ),
-];
+final List<SystemAccount> kSystemGoogleAccounts = [];
 
-final List<SystemAccount> kSystemAppleAccounts = [
-  const SystemAccount(
-    email: 'satyateja.apple@icloud.com',
-    firstName: 'Satya Teja',
-    lastName: 'V',
-    provider: 'apple',
-    avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
-  ),
-  const SystemAccount(
-    email: 'teja.creative@icloud.com',
-    firstName: 'Teja',
-    lastName: 'Verma',
-    provider: 'apple',
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
-  ),
-];
+final List<SystemAccount> kSystemAppleAccounts = [];
 
 /// ============================================================================
-/// THEMED SYSTEM ACCOUNT PICKER FOR GOOGLE & APPLE
+/// ACCOUNT ENTRY MODAL FOR SOCIAL / EMAIL SIGN-IN
 /// ============================================================================
 void showSystemAccountPicker(
   BuildContext context, {
@@ -75,6 +38,8 @@ void showSystemAccountPicker(
 }) {
   final isApple = provider.toLowerCase() == 'apple';
   final accounts = isApple ? kSystemAppleAccounts : kSystemGoogleAccounts;
+  final emailCtrl = TextEditingController();
+  final nameCtrl = TextEditingController();
 
   showModalBottomSheet(
     context: context,
@@ -147,7 +112,75 @@ void showSystemAccountPicker(
               ),
               const SizedBox(height: 18),
 
-              // Account Items
+              // Dynamic accounts or direct account input
+              if (accounts.isEmpty) ...[
+                TextField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Your first name',
+                    hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                    filled: true,
+                    fillColor: const Color(0xFF191C24),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Enter your email address',
+                    hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                    filled: true,
+                    fillColor: const Color(0xFF191C24),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFE1306C),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () {
+                      final email = emailCtrl.text.trim();
+                      final firstName = nameCtrl.text.trim();
+                      if (email.isEmpty || !email.contains('@')) return;
+                      Navigator.pop(sheetContext);
+                      onAccountSelected(
+                        SystemAccount(
+                          email: email,
+                          firstName: firstName.isNotEmpty
+                              ? firstName
+                              : email.split('@').first,
+                          lastName: '',
+                          provider: provider.toLowerCase(),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Continue',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               ...accounts.map(
                 (acc) => Container(
                   margin: const EdgeInsets.only(bottom: 10),

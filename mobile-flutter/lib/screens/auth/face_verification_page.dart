@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../../services/onboarding_draft.dart';
 import 'voice_verification_page.dart';
 
 class FaceVerificationPage extends StatefulWidget {
@@ -178,6 +179,7 @@ class _FaceVerificationPageState extends State<FaceVerificationPage> {
                 ),
                 onPressed: _isFaceVerified
                     ? () {
+                        OnboardingDraft.instance.isFaceVerified = true;
                         Navigator.push(
                           context,
                           MaterialPageRoute(

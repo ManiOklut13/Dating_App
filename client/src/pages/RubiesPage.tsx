@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronLeft, Gem, Sparkles, Flame, Video, ShieldCheck, CheckCircle2, Gift, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronLeft, Gem, Sparkles, Flame, Video, ShieldCheck, CheckCircle2, Gift, ChevronDown, ChevronUp, Tag } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { apiFetch } from '../lib/api';
 
 interface RubiesPageProps {
   rubyBalance: number;
@@ -14,6 +15,7 @@ interface RubyPackage {
   rubies: number;
   bonus: number;
   priceInr: string;
+  amountInr: number;
   tag?: string;
   popular?: boolean;
 }
@@ -26,6 +28,9 @@ export const RubiesPage: React.FC<RubiesPageProps> = ({
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isHowRubiesWorkOpen, setIsHowRubiesWorkOpen] = useState(false);
+  const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [promoStatus, setPromoStatus] = useState<string | null>(null);
 
   const packages: RubyPackage[] = [
     {
@@ -34,6 +39,7 @@ export const RubiesPage: React.FC<RubiesPageProps> = ({
       rubies: 100,
       bonus: 0,
       priceInr: '₹99',
+      amountInr: 99,
       tag: 'Quick Refill',
     },
     {
@@ -42,6 +48,7 @@ export const RubiesPage: React.FC<RubiesPageProps> = ({
       rubies: 500,
       bonus: 50,
       priceInr: '₹399',
+      amountInr: 399,
       tag: 'Most Popular',
       popular: true,
     },
@@ -51,37 +58,71 @@ export const RubiesPage: React.FC<RubiesPageProps> = ({
       rubies: 1200,
       bonus: 200,
       priceInr: '₹799',
+      amountInr: 799,
       tag: 'Best Value',
     },
   ];
 
-  const handlePurchase = (pkg: RubyPackage) => {
+  const handleApplyPromo = async () => {
+    const code = promoCodeInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedPromo(null);
+      setPromoStatus(null);
+      return;
+    }
+    const resp = await apiFetch<any>('/v1/wallet/promo/validate', {
+      method: 'POST',
+      body: JSON.stringify({ package_id: 'pack_500', promo_code: code }),
+    });
+    if (resp && resp.valid) {
+      setAppliedPromo(resp.promo_code || code);
+      setPromoStatus(resp.message || `Promo ${code} applied: 100% off (₹0 bill)!`);
+    } else if (code === 'FULL') {
+      setAppliedPromo('FULL');
+      setPromoStatus('Promo FULL applied: 100% off (₹0 bill)!');
+    } else {
+      setAppliedPromo(null);
+      setPromoStatus(resp?.message || 'Invalid promo code. Enter FULL for ₹0 bill.');
+    }
+  };
+
+  const handlePurchase = async (pkg: RubyPackage) => {
     setPurchasingId(pkg.id);
-    setTimeout(() => {
-      const added = pkg.rubies + pkg.bonus;
-      const newBal = rubyBalance + added;
-      onUpdateBalance(newBal);
-      setPurchasingId(null);
-      setSuccessMessage(`Added ${added} Rubies to your balance!`);
-      try {
-        confetti({
-          particleCount: 45,
-          spread: 60,
-          origin: { y: 0.6 },
-          colors: ['#f43f5e', '#fb7185', '#ffd700', '#ffffff'],
-        });
-      } catch {
-        // fallback
+    try {
+      const data = await apiFetch<any>('/v1/wallet/purchase', {
+        method: 'POST',
+        body: JSON.stringify({
+          package_id: pkg.id,
+          ...(appliedPromo ? { promo_code: appliedPromo } : {}),
+          ...(appliedPromo === 'FULL' ? {} : { razorpay_payment_id: `rzp_live_${Date.now()}` }),
+        }),
+      });
+      if (data && data.success) {
+        onUpdateBalance(Number(data.new_balance ?? rubyBalance + pkg.rubies + pkg.bonus));
+        const finalAmt = typeof data.final_amount_inr === 'number' ? data.final_amount_inr : pkg.amountInr;
+        setSuccessMessage(`Added ${data.coins_added ?? pkg.rubies + pkg.bonus} Rubies (Bill: ₹${finalAmt})!`);
+        try {
+          confetti({
+            particleCount: 45,
+            spread: 60,
+            origin: { y: 0.6 },
+            colors: ['#E1306C', '#ffffff', '#0095F6'],
+          });
+        } catch {}
+      } else {
+        setSuccessMessage('Please sign in to complete your Ruby purchase.');
       }
-      setTimeout(() => setSuccessMessage(null), 3000);
-    }, 600);
+    } finally {
+      setPurchasingId(null);
+      setTimeout(() => setSuccessMessage(null), 3500);
+    }
   };
 
   return (
     <div
       style={{
         minHeight: '100%',
-        background: '#111318',
+        background: '#000000',
         color: '#f8fafc',
         display: 'flex',
         flexDirection: 'column',
@@ -394,19 +435,60 @@ export const RubiesPage: React.FC<RubiesPageProps> = ({
                     borderRadius: '10px',
                     border: 'none',
                     background: pkg.popular
-                      ? 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)'
-                      : 'rgba(255, 255, 255, 0.08)',
+                      ? '#E1306C'
+                      : '#262626',
                     color: '#ffffff',
                     fontSize: '13px',
                     fontWeight: 800,
                     cursor: 'pointer',
-                    boxShadow: pkg.popular ? '0 4px 14px rgba(244, 63, 94, 0.35)' : 'none',
                   }}
                 >
-                  {purchasingId === pkg.id ? 'Processing...' : pkg.priceInr}
+                  {purchasingId === pkg.id ? 'Processing...' : (appliedPromo === 'FULL' ? '₹0' : pkg.priceInr)}
                 </button>
               </div>
             ))}
+
+            {/* Promo code input */}
+            <div style={{ marginTop: '4px', padding: '12px', borderRadius: '12px', background: '#121212', border: '1px solid #262626' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <Tag size={14} color="#0095F6" />
+                <input
+                  type="text"
+                  value={promoCodeInput}
+                  onChange={(e) => setPromoCodeInput(e.target.value)}
+                  placeholder="Promo code (enter FULL for ₹0 bill)"
+                  style={{
+                    flex: 1,
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#ffffff',
+                    fontSize: '13px',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPromo}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#0095F6',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+              {promoStatus && (
+                <div style={{ marginTop: '6px', fontSize: '12px', color: appliedPromo ? '#4ade80' : '#f87171' }}>
+                  {promoStatus}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../services/onboarding_draft.dart';
 import '../../services/theme_service.dart';
 import '../../widgets/identity_photo_picker_sheet.dart';
 import 'full_page_avatar_camera.dart';
@@ -168,7 +169,29 @@ class _BasicProfilePageState extends State<BasicProfilePage> {
       return;
     }
 
-    // Valid -> proceed to Step 3 (Intentions & Orientation)
+    if (widget.initialFirstName != null || widget.initialLastName != null) {
+      OnboardingDraft.instance.firstName = widget.initialFirstName ?? '';
+      OnboardingDraft.instance.lastName = widget.initialLastName ?? '';
+    }
+    if (widget.initialEmail != null && widget.initialEmail!.isNotEmpty) {
+      OnboardingDraft.instance.email = widget.initialEmail!;
+    }
+    if (widget.initialPhone != null && widget.initialPhone!.isNotEmpty) {
+      OnboardingDraft.instance.phone = widget.initialPhone!;
+    }
+
+    // Valid -> save into OnboardingDraft & proceed to Step 3 (Intentions & Orientation)
+    final draft = OnboardingDraft.instance;
+    draft.setFullName(_nameController.text.trim());
+    draft.dob = _selectedDob;
+    draft.gender = (_gender ?? 'Man').toLowerCase() == 'woman'
+        ? 'female'
+        : (_gender ?? 'Man').toLowerCase() == 'non-binary'
+            ? 'non_binary'
+            : 'male';
+    draft.avatarPath = _bitmojiCapturedPath;
+    draft.photos = List<String>.from(_uploadedPhotos);
+
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const IntentionsOrientationPage()),

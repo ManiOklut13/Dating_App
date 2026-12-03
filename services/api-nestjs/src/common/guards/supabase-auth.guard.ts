@@ -79,7 +79,7 @@ export class SupabaseAuthGuard implements CanActivate {
     const authUid = supabaseUser.id;
     let internalId = authUid;
 
-    // 3. Match Supabase Auth UID to app_users.id PostgreSQL entity relation
+    // 3. Match Supabase Auth UID to app_users.id PostgreSQL entity relation (and auto-provision on first request)
     if (this.databaseService?.isConnected) {
       try {
         const res = await this.databaseService.query(
@@ -88,6 +88,55 @@ export class SupabaseAuthGuard implements CanActivate {
         );
         if (res.rows && res.rows.length > 0) {
           internalId = res.rows[0].id;
+        } else {
+          const emailFallback = supabaseUser.email || `${authUid}@auth.younme.app`;
+          const meta = (supabaseUser as any).user_metadata || {};
+          const rawFirstName =
+            meta.first_name ||
+            meta.firstName ||
+            (typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0] : undefined) ||
+            (typeof meta.name === 'string' ? meta.name.trim().split(/\s+/)[0] : undefined);
+          const nickname = (rawFirstName && String(rawFirstName).trim()) || emailFallback.split('@')[0];
+          const referralCode = `YN${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+          const newUserId = crypto.randomUUID();
+          const cleanPhone = supabaseUser.phone
+            ? String(supabaseUser.phone).replace(/^\+91/, '')
+            : `90${Math.floor(10000000 + Math.random() * 90000000)}`;
+
+          const inserted = await this.databaseService.query(
+            `INSERT INTO app_users (
+               id, authentication_uid, email, email_verified,
+               phone_country_code, phone_number, phone_verified,
+               referral_code, account_status, role
+             ) VALUES ($1, $2, $3, $4, '+91', $5, $6, $7, 'active', 'user')
+             ON CONFLICT (authentication_uid) DO UPDATE SET updated_at = now()
+             RETURNING id`,
+            [
+              newUserId,
+              authUid,
+              emailFallback.toLowerCase(),
+              !!((supabaseUser as any).email_confirmed_at || (supabaseUser as any).confirmed_at),
+              cleanPhone,
+              Boolean(supabaseUser.phone),
+              referralCode,
+            ],
+          );
+
+          internalId = inserted.rows[0]?.id || newUserId;
+
+          await this.databaseService.query(
+            `INSERT INTO user_profiles (user_id, first_name, nickname, profile_progress)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_id) DO NOTHING`,
+            [internalId, rawFirstName || null, nickname, rawFirstName ? 20 : 10],
+          );
+
+          await this.databaseService.query(
+            `INSERT INTO user_wallets (user_id, coin_balance)
+             VALUES ($1, 0)
+             ON CONFLICT (user_id) DO NOTHING`,
+            [internalId],
+          );
         }
       } catch (dbErr: any) {
         this.logger.debug(`Supabase user app_users lookup: ${dbErr.message}`);
@@ -117,9 +166,9 @@ export class SupabaseAuthGuard implements CanActivate {
    * Stateless JWT verification supporting HS256 secret or local dev decoding.
    */
   private verifyTokenStateless(token: string): any {
-    // Development convenience token
+    // Test-only convenience token for isolated unit tests
     if (
-      (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') &&
+      process.env.NODE_ENV === 'test' &&
       (token === 'mock-valid-token' || token === 'mock-partner-token')
     ) {
       const isPartner = token === 'mock-partner-token';
@@ -169,6 +218,8 @@ export class SupabaseAuthGuard implements CanActivate {
       if (signatureB64 !== expectedSig) {
         throw new UnauthorizedException('Supabase JWT signature verification failed');
       }
+    } else if (process.env.NODE_ENV !== 'test') {
+      return null;
     }
 
     if (!payload.sub) {

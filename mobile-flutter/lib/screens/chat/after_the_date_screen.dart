@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/api_client.dart';
@@ -34,7 +36,7 @@ class _ADColors {
 class AfterTheDateScreen extends StatefulWidget {
   const AfterTheDateScreen({
     super.key,
-    this.partnerName = 'Ananya',
+    this.partnerName = 'Match',
     this.dateTitle = 'Movie Night',
     this.dateTime,
     this.durationMinutes = 60,
@@ -84,13 +86,6 @@ class _AfterTheDateScreenState extends State<AfterTheDateScreen> {
     'Would repeat',
   ];
 
-  static const List<String> _kSamplePhotoAssets = [
-    'assets/images/ananya.jpg',
-    'assets/images/riya.jpg',
-    'assets/images/rohit.jpg',
-    'assets/images/aditya.jpg',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -122,15 +117,38 @@ class _AfterTheDateScreenState extends State<AfterTheDateScreen> {
     return '$modeLabel · $dateStr · $timeStr · ${widget.durationMinutes} min';
   }
 
-  void _addPhoto() {
+  Future<void> _addPhoto() async {
     if (_photos.length >= 6) {
       _showToast('Maximum of 6 photos reached');
       return;
     }
-    setState(() {
-      final nextAsset = _kSamplePhotoAssets[_photos.length % _kSamplePhotoAssets.length];
-      _photos.add(nextAsset);
-    });
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+      );
+      if (picked == null) return;
+      String photoUri = picked.path;
+      try {
+        final uploadResp = await ApiClient.instance.uploadPhotos([File(picked.path)]);
+        final uploaded = uploadResp['uploaded_urls'] ?? uploadResp['urls'] ?? uploadResp['photos'];
+        if (uploaded is List && uploaded.isNotEmpty) {
+          final first = uploaded.first;
+          if (first is Map && first['photo_uri'] != null) {
+            photoUri = first['photo_uri'].toString();
+          } else if (first != null) {
+            photoUri = first.toString();
+          }
+        }
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _photos.add(photoUri);
+      });
+    } catch (_) {
+      _showToast('Could not select photo');
+    }
   }
 
   void _removePhoto(int index) {

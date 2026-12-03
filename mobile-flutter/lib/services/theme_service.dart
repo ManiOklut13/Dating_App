@@ -5,55 +5,55 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  // Core brand accents
-  static const Color flamePink = Color(0xFFFF2D55);
-  static const Color flameHotPink = Color(0xFFFF4D79);
-  static const Color flameSunset = Color(0xFFFF7A59);
-  static const Color flamePurple = Color(0xFF9B51E0);
-  static const Color cyanAccent = Color(0xFF00E5FF);
-  static const Color goldAccent = Color(0xFFFFD700);
-  static const Color onlineGreen = Color(0xFF00E676);
-  static const Color rubyPink = Color(0xFFFF2A6D);
+  // Core brand accents (clean Instagram-inspired palette)
+  static const Color flamePink = Color(0xFFE1306C);
+  static const Color flameHotPink = Color(0xFFFF2D55);
+  static const Color flameSunset = Color(0xFFFD1D1D);
+  static const Color flamePurple = Color(0xFF833AB4);
+  static const Color cyanAccent = Color(0xFF0095F6);
+  static const Color goldAccent = Color(0xFFFCAF45);
+  static const Color onlineGreen = Color(0xFF22C55E);
+  static const Color rubyPink = Color(0xFFE1306C);
   static const Color offlineGrey = Color(0xFF8E8E93);
-  static const Color errorRed = Color(0xFFFF4757);
+  static const Color errorRed = Color(0xFFED4956);
 
-  // Dark Mode Surfaces & Backgrounds
-  static const Color darkBackground = Color(0xFF080A10);
-  static const Color darkSurface = Color(0xFF0F121D);
-  static const Color darkCard = Color(0xFF141826);
-  static const Color darkElevated = Color(0xFF1A1F32);
-  static const Color darkBorder = Color(0x1FFFFFFF);
+  // Dark Mode Surfaces & Backgrounds (Instagram Dark)
+  static const Color darkBackground = Color(0xFF000000);
+  static const Color darkSurface = Color(0xFF000000);
+  static const Color darkCard = Color(0xFF121212);
+  static const Color darkElevated = Color(0xFF1C1C1E);
+  static const Color darkBorder = Color(0xFF262626);
   static const Color darkTextPrimary = Color(0xFFFFFFFF);
-  static const Color darkTextSecondary = Color(0xFF9AA2BC);
-  static const Color darkTextMuted = Color(0xFF5E6682);
-  static const Color darkIncomingBubble = Color(0xFF161A2A);
+  static const Color darkTextSecondary = Color(0xFFA8A8A8);
+  static const Color darkTextMuted = Color(0xFF737373);
+  static const Color darkIncomingBubble = Color(0xFF262626);
 
-  // Light Mode Surfaces & Backgrounds
-  static const Color lightBackground = Color(0xFFF9F6F0); // Warm cream / warm white
+  // Light Mode Surfaces & Backgrounds (Instagram Light)
+  static const Color lightBackground = Color(0xFFFFFFFF);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightElevated = Color(0xFFF2ECE4);
-  static const Color lightBorder = Color(0x1A2D1B2E);
-  static const Color lightTextPrimary = Color(0xFF231826); // Dark plum / charcoal
-  static const Color lightTextSecondary = Color(0xFF6B5E6E);
-  static const Color lightTextMuted = Color(0xFF9A8D9D);
-  static const Color lightIncomingBubble = Color(0xFFEDE7DF);
+  static const Color lightCard = Color(0xFFFAFAFA);
+  static const Color lightElevated = Color(0xFFEFEFEF);
+  static const Color lightBorder = Color(0xFFDBDBDB);
+  static const Color lightTextPrimary = Color(0xFF262626);
+  static const Color lightTextSecondary = Color(0xFF737373);
+  static const Color lightTextMuted = Color(0xFF8E8E8E);
+  static const Color lightIncomingBubble = Color(0xFFEFEFEF);
 
-  // Brand Gradients
+  // Clean story-ring & subtle brand gradients (Instagram style)
   static const LinearGradient flameGradient = LinearGradient(
-    colors: [Color(0xFFFF2D55), Color(0xFFFF6B8B), Color(0xFF9B51E0)],
+    colors: [Color(0xFFFCAF45), Color(0xFFE1306C), Color(0xFF833AB4)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient logoTypographyGradient = LinearGradient(
-    colors: [Color(0xFFFF2A6D), Color(0xFFD81B60), Color(0xFF791E60)],
+    colors: [Color(0xFFE1306C), Color(0xFFC13584)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient subtleLightCardGradient = LinearGradient(
-    colors: [Color(0xFFFFFFFF), Color(0xFFFDFBF7)],
+    colors: [Color(0xFFFFFFFF), Color(0xFFFAFAFA)],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
@@ -109,7 +109,7 @@ class YoUnMeThemeExtension extends ThemeExtension<YoUnMeThemeExtension> {
     outgoingBubble: AppColors.flamePink,
     outgoingBubbleText: Colors.white,
     badgeBackground: AppColors.flamePink,
-    searchFill: Color(0xFF141826),
+    searchFill: Color(0xFF262626),
     onlineDot: AppColors.onlineGreen,
     offlineDot: AppColors.offlineGrey,
   );
@@ -126,8 +126,8 @@ class YoUnMeThemeExtension extends ThemeExtension<YoUnMeThemeExtension> {
     incomingBubbleText: AppColors.lightTextPrimary,
     outgoingBubble: AppColors.flamePink,
     outgoingBubbleText: Colors.white,
-    badgeBackground: Color(0xFFE6204E),
-    searchFill: Color(0xFFECE5DC),
+    badgeBackground: Color(0xFFE1306C),
+    searchFill: Color(0xFFEFEFEF),
     onlineDot: AppColors.onlineGreen,
     offlineDot: AppColors.offlineGrey,
   );

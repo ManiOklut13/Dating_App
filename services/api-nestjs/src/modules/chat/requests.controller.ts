@@ -1,6 +1,6 @@
 /**
  * YoUnMe Dating App — Message Requests Controller
- * Incoming/outgoing message request endpoints for crushes, likes, and dislikes.
+ * PostgreSQL-backed incoming/outgoing message requests.
  * Protected by SupabaseAuthGuard.
  */
 
@@ -18,58 +18,41 @@ import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard.js';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface.js';
 import { RecordMessageRequestDto } from './dto/record-message-request.dto.js';
+import { ChatService } from './chat.service.js';
 
 @Controller('v1')
 @UseGuards(SupabaseAuthGuard)
 export class RequestsController {
-  constructor() {}
+  constructor(private readonly chatService: ChatService) {}
 
   @Get('chats/requests/incoming')
-  @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
-  getIncomingRequests(
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  async getIncomingRequests(@CurrentUser() user: AuthenticatedUser) {
     const currentUserId = user?.id || user?.uid || '';
-    // In a real implementation, this would query swipes_interactions or a dedicated
-    // message_requests table for incoming requests targeting the current user
+    const requests = await this.chatService.getRequests(currentUserId, 'incoming');
     return {
       success: true,
-      incoming_requests: [],
-      message: 'Incoming message requests endpoint - placeholder',
+      incoming_requests: requests,
     };
   }
 
   @Post('chats/requests/:requestId/action')
   @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
-  actionOnRequest(
+  async actionOnRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('requestId') requestId: string,
     @Body() body: RecordMessageRequestDto,
   ) {
     const currentUserId = user?.id || user?.uid || '';
-    const { action } = body;
-
-    return {
-      success: true,
-      request_id: requestId,
-      action,
-      acted_by: currentUserId,
-      message: `Request ${action} processed successfully`,
-    };
+    return this.chatService.actionOnRequest(currentUserId, requestId, body.action);
   }
 
   @Get('chats/requests/outgoing')
-  @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
-  getOutgoingRequests(
-    @CurrentUser() user: AuthenticatedUser,
-  ) {
+  async getOutgoingRequests(@CurrentUser() user: AuthenticatedUser) {
     const currentUserId = user?.id || user?.uid || '';
-    // In a real implementation, this would query swipes_interactions or a dedicated
-    // message_requests table for outgoing requests from the current user
+    const requests = await this.chatService.getRequests(currentUserId, 'outgoing');
     return {
       success: true,
-      outgoing_requests: [],
-      message: 'Outgoing message requests endpoint - placeholder',
+      outgoing_requests: requests,
     };
   }
 }

@@ -1,47 +1,130 @@
 /**
  * YoUnMe Dating App — Chat Service
- * Matches, conversation messages, "Likes You" stack, and in-flight Contact Guard enforcement.
- * Aligned with 22-table schema v3.2 (matches → user_a_id/user_b_id, chat_messages → raw_content/room_id,
- * swipes_interactions → actor_user_id/target_user_id/action_type/is_reverted).
+ * PostgreSQL-backed matches, conversations, messages, icebreakers,
+ * message requests, and Contact Guard enforcement.
  */
 
-import { Injectable, NotFoundException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  HttpException,
+  HttpStatus,
+  Optional,
+  Logger,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
+import { DatabaseService } from '../database/database.service.js';
 import { db } from '../../database/db.js';
 import { ContactGuardService } from './contact-guard.service.js';
 import type { SendMessageDto } from './dto/send-message.dto.js';
 
-const DEFAULT_USER_ID = '11111111-1111-1111-1111-111111111111';
-
 @Injectable()
 export class ChatService {
-  constructor(private readonly contactGuard: ContactGuardService) {}
+  private readonly logger = new Logger(ChatService.name);
 
-  getMatches(userId?: string) {
-    const currentUserId = userId || DEFAULT_USER_ID;
+  constructor(
+    private readonly contactGuard: ContactGuardService,
+    @Optional() private readonly databaseService?: DatabaseService,
+  ) {}
+
+  private isUuid(val?: string | null): boolean {
+    if (!val) return false;
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+  }
+
+  async getMatches(userId?: string) {
+    if (!userId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
+
+    if (this.databaseService?.isConnected) {
+      const res = await this.databaseService.query(
+        `SELECT
+           m.id AS match_id,
+           m.matched_at,
+           m.status,
+           r.id AS room_id,
+           CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END AS counterpart_user_id,
+           p.nickname AS counterpart_nickname,
+           p.first_name AS counterpart_first_name,
+           p.city AS counterpart_city,
+           p.profession AS counterpart_profession,
+           p.is_verified AS counterpart_is_verified,
+           p.avatar_object_key,
+           (SELECT ph.photo_uri FROM user_photos ph
+            WHERE ph.user_id = (CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END)
+            ORDER BY ph.is_primary DESC, ph.display_order ASC LIMIT 1) AS primary_photo,
+           lm.id AS last_msg_id,
+           lm.raw_content AS last_msg_content,
+           lm.sender_id AS last_msg_sender_id,
+           lm.status AS last_msg_status,
+           lm.created_at AS last_msg_created_at
+         FROM matches m
+         LEFT JOIN chat_rooms r ON r.match_id = m.id
+         LEFT JOIN user_profiles p
+           ON p.user_id = (CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END)
+         LEFT JOIN LATERAL (
+           SELECT id, raw_content, sender_id, status, created_at
+           FROM chat_messages cm
+           WHERE cm.room_id = r.id
+           ORDER BY cm.created_at DESC
+           LIMIT 1
+         ) lm ON true
+         WHERE (m.user_a_id = $1 OR m.user_b_id = $1)
+           AND m.status = 'active'
+         ORDER BY COALESCE(lm.created_at, m.matched_at) DESC`,
+        [userId],
+      );
+
+      const matches = res.rows.map((row) => ({
+        id: row.match_id,
+        room_id: row.room_id || row.match_id,
+        matched_at: row.matched_at,
+        status: row.status,
+        counterpart: {
+          user_id: row.counterpart_user_id,
+          nickname: row.counterpart_first_name || row.counterpart_nickname || 'Member',
+          avatar: row.primary_photo || row.avatar_object_key || null,
+          city: row.counterpart_city || '',
+          profession: row.counterpart_profession || '',
+          is_verified: Boolean(row.counterpart_is_verified),
+        },
+        last_message: row.last_msg_id
+          ? {
+              id: row.last_msg_id,
+              raw_content: row.last_msg_content,
+              sender_id: row.last_msg_sender_id,
+              status: row.last_msg_status,
+              created_at: row.last_msg_created_at,
+            }
+          : null,
+        unread_count: 0,
+      }));
+
+      return { success: true, matches };
+    }
+
+    // Unit-test / non-DB fallback
     const userMatches: any[] = [];
-
     for (const m of db.matches.values()) {
-      if (m.user_a_id === currentUserId || m.user_b_id === currentUserId) {
-        const counterpartId = m.user_a_id === currentUserId ? m.user_b_id : m.user_a_id;
+      if (m.user_a_id === userId || m.user_b_id === userId) {
+        const counterpartId = m.user_a_id === userId ? m.user_b_id : m.user_a_id;
         const counterpartProfile = db.profiles.get(counterpartId);
-        const counterpartUser   = db.users.get(counterpartId);
-
-        // Find the chat room for this match
         const chatRoom = Array.from(db.chatRooms.values()).find((r) => r.match_id === m.id);
         const roomMessages = chatRoom
           ? db.messages.filter((msg) => msg.room_id === chatRoom.id)
           : [];
         const lastMsg = roomMessages[roomMessages.length - 1] || null;
-
         userMatches.push({
           id: m.id,
+          room_id: chatRoom?.id || m.id,
           matched_at: m.matched_at,
           status: m.status,
           counterpart: {
             user_id: counterpartId,
-            nickname: counterpartProfile?.nickname || 'Match',
-            avatar: '/ananya.jpg',
-            city: counterpartProfile?.city || 'Mumbai',
+            nickname: counterpartProfile?.first_name || counterpartProfile?.nickname || 'Member',
+            avatar: counterpartProfile?.avatar_object_key || null,
+            city: counterpartProfile?.city || '',
             is_verified: counterpartProfile?.is_verified || false,
           },
           last_message: lastMsg
@@ -57,69 +140,200 @@ export class ChatService {
         });
       }
     }
-
     return { success: true, matches: userMatches };
   }
 
-  getLikesYou(userId?: string) {
-    const currentUserId = userId || DEFAULT_USER_ID;
+  async getLikesYou(userId?: string) {
+    if (!userId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
 
-    // swipes_interactions: find incoming likes / sparks targeting current user
+    if (this.databaseService?.isConnected) {
+      const res = await this.databaseService.query(
+        `SELECT
+           s.actor_user_id,
+           s.action_type,
+           s.created_at,
+           p.nickname,
+           p.first_name,
+           p.city,
+           p.date_of_birth,
+           p.is_verified,
+           p.avatar_object_key,
+           (SELECT ph.photo_uri FROM user_photos ph
+            WHERE ph.user_id = s.actor_user_id
+            ORDER BY ph.is_primary DESC, ph.display_order ASC LIMIT 1) AS primary_photo
+         FROM swipes_interactions s
+         JOIN user_profiles p ON p.user_id = s.actor_user_id
+         WHERE s.target_user_id = $1
+           AND s.action_type IN ('like', 'spark')
+           AND (s.is_reverted IS FALSE OR s.is_reverted IS NULL)
+           AND NOT EXISTS (
+             SELECT 1 FROM matches m
+             WHERE ((m.user_a_id = $1 AND m.user_b_id = s.actor_user_id)
+                 OR (m.user_a_id = s.actor_user_id AND m.user_b_id = $1))
+               AND m.status = 'active'
+           )
+         ORDER BY s.created_at DESC`,
+        [userId],
+      );
+
+      const items = res.rows.map((r) => {
+        const displayName = r.first_name || r.nickname || 'Member';
+        let age = 24;
+        if (r.date_of_birth) {
+          const dob = new Date(r.date_of_birth);
+          if (!isNaN(dob.getTime())) {
+            age = Math.max(18, Math.floor((Date.now() - dob.getTime()) / (365.25 * 86400000)));
+          }
+        }
+        return {
+          actor_user_id: r.actor_user_id,
+          nickname: displayName,
+          age,
+          blurred_avatar: r.primary_photo || r.avatar_object_key || null,
+          city: r.city || '',
+          is_verified: Boolean(r.is_verified),
+          action_type: r.action_type,
+          created_at: r.created_at,
+        };
+      });
+
+      return {
+        success: true,
+        count: items.length,
+        likes_stack: items,
+        unlock_fee_coins: 50,
+      };
+    }
+
     const incomingLikes = db.swipes.filter(
       (s) =>
-        s.target_user_id === currentUserId &&
+        s.target_user_id === userId &&
         (s.action_type === 'like' || s.action_type === 'spark') &&
         !s.is_reverted,
     );
-
     const items = incomingLikes.map((s) => {
       const prof = db.profiles.get(s.actor_user_id);
       return {
         actor_user_id: s.actor_user_id,
-        nickname: prof?.nickname ? prof.nickname[0] + '***' : 'User',
-        age: 23,
-        blurred_avatar: '/ananya.jpg',
-        city: prof?.city || 'Mumbai',
+        nickname: prof?.first_name || prof?.nickname || 'Member',
+        age: 24,
+        blurred_avatar: prof?.avatar_object_key || null,
+        city: prof?.city || '',
         action_type: s.action_type,
         created_at: s.created_at,
-        blur_hash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
       };
     });
-
-    return {
-      success: true,
-      count: items.length,
-      likes_stack: items,
-      unlock_fee_coins: 50,
-    };
+    return { success: true, count: items.length, likes_stack: items, unlock_fee_coins: 50 };
   }
 
-  getMessages(roomId: string) {
-    const chatRoom = db.chatRooms.get(roomId);
+  private async resolvePostgresRoom(conversationId: string): Promise<{
+    id: string;
+    match_id: string | null;
+    request_sender_id: string | null;
+    request_receiver_id: string | null;
+    request_status: string | null;
+    contact_share_unlocked: boolean;
+    matched_at: string | null;
+  } | null> {
+    if (!this.databaseService?.isConnected || !this.isUuid(conversationId)) {
+      return null;
+    }
+
+    const res = await this.databaseService.query(
+      `SELECT r.id, r.match_id, r.request_sender_id, r.request_receiver_id,
+              r.request_status, r.contact_share_unlocked, m.matched_at
+       FROM chat_rooms r
+       LEFT JOIN matches m ON m.id = r.match_id
+       WHERE r.id = $1 OR r.match_id = $1
+       LIMIT 1`,
+      [conversationId],
+    );
+    if (res.rows.length > 0) {
+      return res.rows[0];
+    }
+
+    // If conversationId is an existing match UUID without a chat_rooms row yet, create the room
+    const matchRes = await this.databaseService.query(
+      `SELECT id, user_a_id, user_b_id, matched_at FROM matches WHERE id = $1 LIMIT 1`,
+      [conversationId],
+    );
+    if (matchRes.rows.length > 0) {
+      const m = matchRes.rows[0];
+      const inserted = await this.databaseService.query(
+        `INSERT INTO chat_rooms (id, match_id, request_sender_id, request_receiver_id, request_status, created_at)
+         VALUES (gen_random_uuid(), $1, $2, $3, 'accepted', now())
+         ON CONFLICT (match_id) DO UPDATE SET request_status = 'accepted'
+         RETURNING id, match_id, request_sender_id, request_receiver_id, request_status, contact_share_unlocked`,
+        [m.id, m.user_a_id, m.user_b_id],
+      );
+      return { ...inserted.rows[0], matched_at: m.matched_at };
+    }
+
+    return null;
+  }
+
+  async getMessages(roomId: string) {
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(roomId);
+      if (!room) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      const msgsRes = await this.databaseService.query(
+        `SELECT id, room_id, sender_id, message_type, raw_content, is_view_once,
+                scan_status, is_flagged, is_message_pinned, status, sent_at,
+                delivered_at, read_at, created_at
+         FROM chat_messages
+         WHERE room_id = $1
+         ORDER BY created_at ASC`,
+        [room.id],
+      );
+
+      const matchedDate = room.matched_at ? new Date(room.matched_at).getTime() : Date.now();
+      const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
+
+      return {
+        success: true,
+        room_id: room.id,
+        match_id: room.match_id,
+        active_days: activeDays,
+        messages: msgsRes.rows,
+      };
+    }
+
+    const chatRoom = this.resolveChatRoom(roomId);
     if (!chatRoom) {
       throw new NotFoundException('Chat room not found');
     }
-
     const match = chatRoom.match_id ? db.matches.get(chatRoom.match_id) : null;
-    const msgs = db.messages.filter((m) => m.room_id === roomId);
-
+    const msgs = db.messages.filter((m) => m.room_id === chatRoom.id);
     const matchedDate = match ? new Date(match.matched_at).getTime() : Date.now();
     const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
-
     return {
       success: true,
-      room_id: roomId,
+      room_id: chatRoom.id,
       match_id: chatRoom.match_id,
       active_days: activeDays,
       messages: msgs,
     };
   }
 
-  sendMessage(body: SendMessageDto) {
-    const { room_id, message_type, raw_content, vanish_seconds } = body || {};
-    const currentSender = body?.sender_id || DEFAULT_USER_ID;
+  async sendMessage(body: SendMessageDto) {
+    const { room_id, message_type, raw_content, vanish_seconds, sender_id } = body || {};
+    if (!sender_id) {
+      throw new HttpException('Authenticated sender_id is required', HttpStatus.UNAUTHORIZED);
+    }
+    if (!room_id) {
+      throw new HttpException('room_id is required', HttpStatus.BAD_REQUEST);
+    }
 
-    const chatRoom = db.chatRooms.get(room_id);
+    if (this.databaseService?.isConnected) {
+      return this.sendConversationMessage(room_id, body);
+    }
+
+    const chatRoom = this.resolveChatRoom(room_id);
     if (!chatRoom) {
       throw new NotFoundException('Chat room not found');
     }
@@ -127,11 +341,11 @@ export class ChatService {
     const match = chatRoom.match_id ? db.matches.get(chatRoom.match_id) : null;
     const matchedDate = match ? new Date(match.matched_at).getTime() : Date.now();
     const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
-    const messagePairCount = db.messages.filter((m) => m.room_id === room_id).length;
+    const messagePairCount = db.messages.filter((m) => m.room_id === chatRoom.id).length;
 
     const guard = this.contactGuard.check(raw_content || '', activeDays, messagePairCount);
     if (guard.blocked) {
-      const currentStrikes = this.contactGuard.registerStrike(currentSender);
+      const currentStrikes = this.contactGuard.registerStrike(sender_id);
       throw new HttpException(
         {
           error: 'CONTACT_GUARD_VIOLATION',
@@ -146,8 +360,8 @@ export class ChatService {
 
     const newMsg = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      room_id,
-      sender_id: currentSender,
+      room_id: chatRoom.id,
+      sender_id,
       message_type: (message_type || 'text') as any,
       raw_content: raw_content || '',
       is_view_once: !!vanish_seconds,
@@ -158,31 +372,114 @@ export class ChatService {
       sent_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
     };
-
     db.messages.push(newMsg);
+    chatRoom.last_message_at = newMsg.created_at;
 
-    // Update last_message_at on the room
-    const room = db.chatRooms.get(room_id);
-    if (room) {
-      room.last_message_at = newMsg.created_at;
-    }
-
-    return {
-      success: true,
-      message: newMsg,
-    };
+    return { success: true, message: newMsg };
   }
 
-  // ── New Conversation & Messaging Service Methods ─────────────────────
+  async getConversations(userId?: string) {
+    if (!userId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
 
-  getConversations(userId?: string) {
-    const currentUserId = userId || DEFAULT_USER_ID;
+    if (this.databaseService?.isConnected) {
+      const res = await this.databaseService.query(
+        `SELECT
+           r.id AS room_id,
+           r.match_id,
+           r.request_sender_id,
+           r.request_receiver_id,
+           r.request_status,
+           r.contact_share_unlocked,
+           r.last_message_at,
+           r.created_at AS room_created_at,
+           m.matched_at,
+           m.status AS match_status,
+           COALESCE(
+             CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END,
+             CASE WHEN r.request_sender_id = $1 THEN r.request_receiver_id ELSE r.request_sender_id END
+           ) AS counterpart_user_id,
+           p.nickname AS counterpart_nickname,
+           p.first_name AS counterpart_first_name,
+           p.city AS counterpart_city,
+           p.profession AS counterpart_profession,
+           p.is_verified AS counterpart_is_verified,
+           p.avatar_object_key AS counterpart_avatar_key,
+           (SELECT ph.photo_uri FROM user_photos ph
+            WHERE ph.user_id = COALESCE(
+              CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END,
+              CASE WHEN r.request_sender_id = $1 THEN r.request_receiver_id ELSE r.request_sender_id END
+            )
+            ORDER BY ph.is_primary DESC, ph.display_order ASC LIMIT 1) AS primary_photo,
+           lm.id AS last_msg_id,
+           lm.raw_content AS last_msg_content,
+           lm.sender_id AS last_msg_sender_id,
+           lm.status AS last_msg_status,
+           lm.created_at AS last_msg_created_at
+         FROM chat_rooms r
+         LEFT JOIN matches m ON m.id = r.match_id
+         LEFT JOIN user_profiles p ON p.user_id = COALESCE(
+           CASE WHEN m.user_a_id = $1 THEN m.user_b_id ELSE m.user_a_id END,
+           CASE WHEN r.request_sender_id = $1 THEN r.request_receiver_id ELSE r.request_sender_id END
+         )
+         LEFT JOIN LATERAL (
+           SELECT id, raw_content, sender_id, status, created_at
+           FROM chat_messages cm
+           WHERE cm.room_id = r.id
+           ORDER BY cm.created_at DESC
+           LIMIT 1
+         ) lm ON true
+         WHERE (
+           (m.id IS NOT NULL AND m.status = 'active' AND (m.user_a_id = $1 OR m.user_b_id = $1))
+           OR (m.id IS NULL AND (r.request_sender_id = $1 OR r.request_receiver_id = $1))
+         )
+         ORDER BY COALESCE(lm.created_at, r.last_message_at, r.created_at) DESC`,
+        [userId],
+      );
+
+      const conversations = res.rows.map((row) => {
+        const matchedDate = row.matched_at
+          ? new Date(row.matched_at).getTime()
+          : new Date(row.room_created_at).getTime();
+        const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
+        const isIncoming = !row.match_id && row.request_receiver_id === userId;
+
+        return {
+          id: row.room_id,
+          room_id: row.room_id,
+          match_id: row.match_id || null,
+          counterpart_user_id: row.counterpart_user_id,
+          counterpart_nickname: row.counterpart_first_name || row.counterpart_nickname || 'Member',
+          counterpart_avatar: row.primary_photo || row.counterpart_avatar_key || null,
+          counterpart_city: row.counterpart_city || '',
+          counterpart_profession: row.counterpart_profession || '',
+          counterpart_is_verified: Boolean(row.counterpart_is_verified),
+          status: row.match_status || row.request_status || 'active',
+          matched_at: row.matched_at || row.room_created_at,
+          last_message: row.last_msg_id
+            ? {
+                id: row.last_msg_id,
+                raw_content: row.last_msg_content,
+                sender_id: row.last_msg_sender_id,
+                status: row.last_msg_status,
+                created_at: row.last_msg_created_at,
+              }
+            : null,
+          active_days: activeDays,
+          contact_share_unlocked: Boolean(row.contact_share_unlocked),
+          is_incoming_request: isIncoming,
+        };
+      });
+
+      return { success: true, conversations };
+    }
+
+    // Unit-test / non-DB fallback
     const userMatches: any[] = [];
-
-    // Find all matches for the current user
     for (const m of db.matches.values()) {
-      if (m.user_a_id === currentUserId || m.user_b_id === currentUserId) {
-        const counterpartId = m.user_a_id === currentUserId ? m.user_b_id : m.user_a_id;
+      if (m.user_a_id === userId || m.user_b_id === userId) {
+        const counterpartId = m.user_a_id === userId ? m.user_b_id : m.user_a_id;
         const counterpartProfile = db.profiles.get(counterpartId);
         const chatRoom = Array.from(db.chatRooms.values()).find((r) => r.match_id === m.id);
         const roomMessages = chatRoom
@@ -197,9 +494,9 @@ export class ChatService {
           room_id: chatRoom?.id || m.id,
           match_id: m.id,
           counterpart_user_id: counterpartId,
-          counterpart_nickname: counterpartProfile?.nickname || 'Match',
-          counterpart_avatar: counterpartProfile?.avatar_object_key || '/ananya.jpg',
-          counterpart_city: counterpartProfile?.city || 'Mumbai',
+          counterpart_nickname: counterpartProfile?.first_name || counterpartProfile?.nickname || 'Member',
+          counterpart_avatar: counterpartProfile?.avatar_object_key || null,
+          counterpart_city: counterpartProfile?.city || '',
           counterpart_is_verified: counterpartProfile?.is_verified || false,
           status: m.status,
           matched_at: m.matched_at,
@@ -217,80 +514,7 @@ export class ChatService {
         });
       }
     }
-
-    // Also include active chat rooms that may not have a match (e.g., pending requests)
-    for (const room of db.chatRooms.values()) {
-      const alreadyMatch = userMatches.find(
-        (m) => m.room_id === room.id || (room.match_id && m.match_id === room.match_id),
-      );
-      if (alreadyMatch) continue;
-
-      const requestSender = room.request_sender_id;
-      const requestReceiver = room.request_receiver_id;
-
-      let counterpartId: string;
-      let counterpartNickname: string;
-      let counterpartAvatar: string;
-      let counterpartCity: string;
-      let counterpartVerified: boolean;
-      let isIncomingRequest = false;
-
-      if (requestReceiver === currentUserId) {
-        // Incoming request (someone wants to chat with current user)
-        counterpartId = requestSender;
-        isIncomingRequest = true;
-      } else if (requestSender === currentUserId) {
-        // Outgoing request (current user sent a request)
-        counterpartId = requestReceiver;
-      } else {
-        // Chat room unrelated to current user skip
-        continue;
-      }
-
-      const counterpartProfile = db.profiles.get(counterpartId);
-      if (!counterpartProfile) continue;
-
-      counterpartNickname = counterpartProfile?.nickname || 'User';
-      counterpartAvatar = counterpartProfile?.avatar_object_key || '/ananya.jpg';
-      counterpartCity = counterpartProfile?.city || 'Mumbai';
-      counterpartVerified = counterpartProfile?.is_verified || false;
-
-      // Find last message in this room
-      const roomMessages = db.messages.filter((msg) => msg.room_id === room.id);
-      const lastMsg = roomMessages[roomMessages.length - 1] || null;
-      const matchedDate = room.last_message_at ? new Date(room.last_message_at).getTime() : Date.now();
-      const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
-
-userMatches.push({
-          id: room.id,
-          room_id: room.id,
-          match_id: room.match_id || null,
-          counterpart_user_id: counterpartId,
-          counterpart_nickname: counterpartNickname,
-          counterpart_avatar: counterpartAvatar,
-          counterpart_city: counterpartCity,
-          counterpart_is_verified: counterpartVerified,
-          status: room.request_status || 'pending',
-          matched_at: room.created_at,
-          last_message: lastMsg
-            ? {
-                id: lastMsg.id,
-                raw_content: lastMsg.raw_content,
-                sender_id: lastMsg.sender_id,
-                status: lastMsg.status,
-                created_at: lastMsg.created_at,
-              }
-            : null,
-          active_days: activeDays,
-          contact_share_unlocked: room.contact_share_unlocked || false,
-          is_incoming_request: isIncomingRequest,
-        });
-    }
-
-    return {
-      success: true,
-      conversations: userMatches,
-    };
+    return { success: true, conversations: userMatches };
   }
 
   private resolveChatRoom(conversationId: string) {
@@ -300,32 +524,67 @@ userMatches.push({
     );
   }
 
-  getConversationMessages(
+  async getConversationMessages(
     userId: string,
     conversationId: string,
     page?: number,
     limit?: number,
   ) {
+    const pageNum = page || 1;
+    const pageSize = limit || 50;
+    const offset = (pageNum - 1) * pageSize;
+
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(conversationId);
+      if (!room) {
+        throw new NotFoundException('Conversation not found');
+      }
+
+      const countRes = await this.databaseService.query(
+        `SELECT COUNT(*)::int AS total FROM chat_messages WHERE room_id = $1`,
+        [room.id],
+      );
+      const msgsRes = await this.databaseService.query(
+        `SELECT id, room_id, sender_id, message_type, raw_content, is_view_once,
+                scan_status, is_flagged, is_message_pinned, status, sent_at,
+                delivered_at, read_at, created_at
+         FROM chat_messages
+         WHERE room_id = $1
+         ORDER BY created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [room.id, pageSize, offset],
+      );
+
+      // Mark partner messages read when user views them
+      if (this.isUuid(userId)) {
+        await this.databaseService.query(
+          `UPDATE chat_messages
+           SET status = 'read', read_at = COALESCE(read_at, now())
+           WHERE room_id = $1 AND sender_id != $2 AND status != 'read'`,
+          [room.id, userId],
+        );
+      }
+
+      return {
+        success: true,
+        room_id: room.id,
+        messages: msgsRes.rows,
+        page: pageNum,
+        page_size: pageSize,
+        total_count: countRes.rows[0]?.total || 0,
+      };
+    }
+
     const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Conversation not found');
     }
-
     const msgs = db.messages.filter((m) => m.room_id === chatRoom.id);
-
-    // Sort by created_at descending (newest first)
     const sortedMsgs = msgs.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-
-    // Apply pagination
-    const pageNum = page || 1;
-    const pageSize = limit || 50;
-    const startIdx = (pageNum - 1) * pageSize;
-    const endIdx = startIdx + pageSize;
-    const paginatedMsgs = sortedMsgs.slice(startIdx, endIdx);
-
+    const paginatedMsgs = sortedMsgs.slice(offset, offset + pageSize);
     return {
       success: true,
-      room_id: conversationId,
+      room_id: chatRoom.id,
       messages: paginatedMsgs,
       page: pageNum,
       page_size: pageSize,
@@ -333,18 +592,82 @@ userMatches.push({
     };
   }
 
-  sendConversationMessage(
+  async sendConversationMessage(
     conversationId: string,
     body: SendMessageDto,
   ) {
+    const { message_type, raw_content, vanish_seconds, sender_id } = body || {};
+    if (!sender_id) {
+      throw new HttpException('Authenticated sender_id is required', HttpStatus.UNAUTHORIZED);
+    }
+
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(conversationId);
+      if (!room) {
+        throw new NotFoundException('Chat room not found');
+      }
+
+      const matchedDate = room.matched_at ? new Date(room.matched_at).getTime() : Date.now();
+      const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
+      const countRes = await this.databaseService.query(
+        `SELECT COUNT(*)::int AS cnt FROM chat_messages WHERE room_id = $1`,
+        [room.id],
+      );
+      const messagePairCount = Number(countRes.rows[0]?.cnt || 0);
+
+      if (!room.contact_share_unlocked) {
+        const guard = this.contactGuard.check(raw_content || '', activeDays, messagePairCount);
+        if (guard.blocked) {
+          const strikes = this.contactGuard.registerStrike(sender_id);
+          throw new HttpException(
+            {
+              error: 'CONTACT_GUARD_VIOLATION',
+              reason: guard.reason,
+              detected_type: guard.detected,
+              strike_count: strikes,
+              unlock_rule: 'Unlocks after 3 days of matching or 20 message pairs exchanged.',
+            },
+            HttpStatus.UNPROCESSABLE_ENTITY,
+          );
+        }
+      }
+
+      const msgId = crypto.randomUUID();
+      const allowedTypes = new Set([
+        'text', 'gif', 'voice', 'image', 'sticker', 'gift', 'date_invite', 'call_log', 'memory_card',
+      ]);
+      const finalType = allowedTypes.has(message_type || '') ? message_type : 'text';
+
+      const insertRes = await this.databaseService.query(
+        `INSERT INTO chat_messages (
+           id, room_id, sender_id, message_type, raw_content,
+           is_view_once, scan_status, is_flagged, is_message_pinned,
+           status, sent_at, created_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           $6, 'clean', false, false,
+           'sent', now(), now()
+         )
+         RETURNING *`,
+        [msgId, room.id, sender_id, finalType, raw_content || '', !!vanish_seconds],
+      );
+
+      await this.databaseService.query(
+        `UPDATE chat_rooms SET last_message_at = now() WHERE id = $1`,
+        [room.id],
+      );
+
+      return {
+        success: true,
+        message: insertRes.rows[0],
+      };
+    }
+
     const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Chat room not found');
     }
     const room_id = chatRoom.id;
-    const { room_id: _, message_type, raw_content, vanish_seconds } = body || {};
-    const currentSender = body?.sender_id || DEFAULT_USER_ID;
-
     const match = chatRoom.match_id ? db.matches.get(chatRoom.match_id) : null;
     const matchedDate = match ? new Date(match.matched_at).getTime() : Date.now();
     const activeDays = Math.floor((Date.now() - matchedDate) / (1000 * 60 * 60 * 24));
@@ -367,7 +690,7 @@ userMatches.push({
     const newMsg = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       room_id,
-      sender_id: currentSender,
+      sender_id,
       message_type: (message_type || 'text') as any,
       raw_content: raw_content || '',
       is_view_once: !!vanish_seconds,
@@ -378,233 +701,375 @@ userMatches.push({
       sent_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
     };
-
     db.messages.push(newMsg);
+    chatRoom.last_message_at = newMsg.created_at;
 
-    // Update last_message_at on the room
-    const room = db.chatRooms.get(room_id);
-    if (room) {
-      room.last_message_at = newMsg.created_at;
+    return { success: true, message: newMsg };
+  }
+
+  async getIcebreakers() {
+    if (this.databaseService?.isConnected) {
+      try {
+        const res = await this.databaseService.query(
+          `SELECT id, prompt_text AS text, prompt_type
+           FROM prompts_master
+           WHERE is_active = true
+           ORDER BY created_at ASC`,
+        );
+        return { success: true, icebreakers: res.rows };
+      } catch (err: any) {
+        this.logger.debug(`getIcebreakers DB error: ${err.message}`);
+      }
     }
 
     return {
       success: true,
-      message: newMsg,
+      icebreakers: [
+        { id: 'ib_1', text: 'Two truths and a lie about your weekend...' },
+        { id: 'ib_2', text: 'Your ideal first coffee or dinner spot in town?' },
+        { id: 'ib_3', text: 'One song that instantly puts you in a good mood?' },
+      ],
     };
   }
 
-  getIcebreakers() {
-    const icebreakers = [
-      { id: 'ib_1', text: 'Hey! Your profile says you love coffee. What\'s your favorite local spot?' },
-      { id: 'ib_2', text: 'I noticed you\'re into [interest]. How did you get into that?' },
-      { id: 'ib_3', text: 'Travel question: if you could teleport anywhere right now, where would you go?' },
-      { id: 'ib_4', text: 'Best book you\'ve read recently? Always down for recommendations.' },
-      { id: 'ib_5', text: 'If you could have dinner with anyone, living or dead, who would it be?' },
-    ];
+  async getCallHistory(conversationId: string, userId?: string) {
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(conversationId);
+      if (!room) {
+        throw new NotFoundException('Conversation not found');
+      }
 
-    return {
-      success: true,
-      icebreakers,
-    };
-  }
+      const callsRes = await this.databaseService.query(
+        `SELECT *
+         FROM call_sessions
+         WHERE (caller_user_id = $1 OR callee_user_id = $1)
+           AND ($2::uuid IS NULL OR match_id = $2::uuid)
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [userId, room.match_id || null],
+      );
 
-  getCallHistory(conversationId: string, userId?: string) {
-    const chatRoom = db.chatRooms.get(conversationId);
+      return {
+        success: true,
+        conversation_id: room.id,
+        calls: callsRes.rows,
+      };
+    }
+
+    const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Conversation not found');
     }
-
-    // Find calls associated with this chat room / match
     const userCalls = Array.from(db.calls.values()).filter(
       (call) =>
         (call.caller_user_id === userId || call.callee_user_id === userId) &&
-        call.match_id !== undefined,
+        (chatRoom.match_id ? call.match_id === chatRoom.match_id : true),
     );
-
-    // Also filter by match if chat room has a match_id
-    const filteredCalls = userCalls.filter(
-      (call) => chatRoom.match_id ? call.match_id === chatRoom.match_id : true,
-    );
-
-    return {
-      success: true,
-      conversation_id: conversationId,
-      calls: filteredCalls,
-    };
+    return { success: true, conversation_id: conversationId, calls: userCalls };
   }
 
-  initiateCall(
+  async initiateCall(
     conversationId: string,
     userId: string,
     callType: 'audio' | 'video',
     durationSeconds?: number,
   ) {
-    const chatRoom = db.chatRooms.get(conversationId);
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(conversationId);
+      if (!room) {
+        throw new NotFoundException('Conversation not found');
+      }
+
+      let counterpartId = '';
+      if (room.match_id) {
+        const mRes = await this.databaseService.query(
+          `SELECT user_a_id, user_b_id FROM matches WHERE id = $1 LIMIT 1`,
+          [room.match_id],
+        );
+        if (mRes.rows.length > 0) {
+          counterpartId =
+            mRes.rows[0].user_a_id === userId ? mRes.rows[0].user_b_id : mRes.rows[0].user_a_id;
+        }
+      } else {
+        counterpartId =
+          room.request_sender_id === userId
+            ? room.request_receiver_id || ''
+            : room.request_sender_id || '';
+      }
+
+      const callId = crypto.randomUUID();
+      const livekitRoomName = `room_${callId}`;
+
+      await this.databaseService.query(
+        `INSERT INTO call_sessions (
+           id, livekit_room_name, caller_user_id, callee_user_id, match_id,
+           call_type, is_random_blind_call, status, duration_seconds,
+           caller_coins_type, caller_coins, callee_coins_type, callee_coins,
+           started_at, created_at
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           $6, false, 'initiating', $7,
+           'debited', 0, 'credited', 0,
+           now(), now()
+         )`,
+        [
+          callId,
+          livekitRoomName,
+          userId,
+          counterpartId || null,
+          room.match_id || null,
+          callType,
+          durationSeconds || 0,
+        ],
+      );
+
+      return {
+        success: true,
+        call_id: callId,
+        livekit_room_name: livekitRoomName,
+        call_type: callType,
+        counterpart_user_id: counterpartId,
+        status: 'initiating',
+      };
+    }
+
+    const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Conversation not found');
     }
-
     const callId = `call_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-    // Determine the counterpart user ID
-    let counterpartId: string;
-    if (chatRoom.request_sender_id === userId) {
-      counterpartId = chatRoom.request_receiver_id;
-    } else if (chatRoom.request_receiver_id === userId) {
-      counterpartId = chatRoom.request_sender_id;
-    } else {
-      // For matched users, find the counterpart from the match
-      const match = db.matches.get(chatRoom.match_id || '');
-      if (match) {
-        counterpartId = userId === match.user_a_id ? match.user_b_id : match.user_a_id;
-      } else {
-        counterpartId = '';
-      }
-    }
-
-    const callRecord: any = {
-      id: callId,
-      livekit_room_name: `room_${callId}`,
-      caller_user_id: userId,
-      callee_user_id: counterpartId,
-      match_id: chatRoom.match_id,
-      call_type: callType,
-      is_random_blind_call: false,
-      status: 'initiating',
-      duration_seconds: durationSeconds || 0,
-      audio_duration_seconds: 0,
-      video_duration_seconds: 0,
-      media_switches_log: [],
-      caller_coins_type: 'debited',
-      caller_coins: 10,
-      callee_coins_type: 'credited',
-      callee_coins: 10,
-      is_hidden_for_caller: false,
-      is_hidden_for_callee: false,
-      caller_ratings_json: {},
-      callee_ratings_json: {},
-      created_at: new Date().toISOString(),
-      started_at: new Date().toISOString(),
-    };
-
-    db.calls.set(callId, callRecord);
-
-    // Deduct coins from caller
-    // TODO: In production, use databaseService.executeCoinTransaction
+    const counterpartId =
+      chatRoom.request_sender_id === userId
+        ? chatRoom.request_receiver_id
+        : chatRoom.request_sender_id;
 
     return {
       success: true,
       call_id: callId,
-      livekit_room_name: callRecord.livekit_room_name,
+      livekit_room_name: `room_${callId}`,
       call_type: callType,
       counterpart_user_id: counterpartId,
       status: 'initiating',
-      coins_deducted: 10,
     };
   }
 
-  chatSettingsAction(
+  async chatSettingsAction(
     conversationId: string,
     userId: string,
     action: 'block' | 'restrict' | 'report' | 'unmatch',
     reason?: string,
   ) {
-    const chatRoom = db.chatRooms.get(conversationId);
+    if (this.databaseService?.isConnected) {
+      const room = await this.resolvePostgresRoom(conversationId);
+      if (!room) {
+        throw new NotFoundException('Conversation not found');
+      }
+
+      let counterpartId = '';
+      if (room.match_id) {
+        const mRes = await this.databaseService.query(
+          `SELECT user_a_id, user_b_id FROM matches WHERE id = $1 LIMIT 1`,
+          [room.match_id],
+        );
+        if (mRes.rows.length > 0) {
+          counterpartId =
+            mRes.rows[0].user_a_id === userId ? mRes.rows[0].user_b_id : mRes.rows[0].user_a_id;
+        }
+      } else {
+        counterpartId =
+          room.request_sender_id === userId
+            ? room.request_receiver_id || ''
+            : room.request_sender_id || '';
+      }
+
+      if (action === 'block' || action === 'restrict' || action === 'report') {
+        if (counterpartId) {
+          await this.databaseService.query(
+            `INSERT INTO user_blocks_reports (
+               id, actor_user_id, target_user_id, action_type,
+               reason_category, description, status, created_at
+             ) VALUES (
+               gen_random_uuid(), $1, $2, $3, $4, $5, $6, now()
+             )`,
+            [
+              userId,
+              counterpartId,
+              action,
+              'safety',
+              reason || `User ${action}`,
+              action === 'report' ? 'open' : 'actioned',
+            ],
+          );
+        }
+
+        if ((action === 'block' || action === 'restrict') && room.match_id) {
+          await this.databaseService.query(
+            `UPDATE matches SET status = $2 WHERE id = $1`,
+            [room.match_id, action === 'block' ? 'blocked' : 'restricted'],
+          );
+        }
+
+        if (action === 'block') {
+          await this.databaseService.query(
+            `UPDATE chat_rooms SET request_status = 'declined' WHERE id = $1`,
+            [room.id],
+          );
+        }
+
+        return {
+          success: true,
+          action,
+          target_user_id: counterpartId,
+          status: action === 'report' ? 'open' : 'actioned',
+        };
+      }
+
+      if (action === 'unmatch') {
+        if (room.match_id) {
+          await this.databaseService.query(
+            `UPDATE matches SET status = 'unmatched' WHERE id = $1`,
+            [room.match_id],
+          );
+        }
+        await this.databaseService.query(
+          `DELETE FROM chat_rooms WHERE id = $1`,
+          [room.id],
+        );
+        return {
+          success: true,
+          action: 'unmatch',
+          unmatched_user_id: counterpartId,
+        };
+      }
+
+      throw new HttpException('Invalid action', HttpStatus.BAD_REQUEST);
+    }
+
+    const chatRoom = this.resolveChatRoom(conversationId);
     if (!chatRoom) {
       throw new NotFoundException('Conversation not found');
     }
-
     const match = chatRoom.match_id ? db.matches.get(chatRoom.match_id) : null;
-
-    // Block or restrict the counterpart
-    if (action === 'block' || action === 'restrict') {
-      const counterpartId = match
-        ? match.user_a_id === userId ? match.user_b_id : match.user_a_id
-        : chatRoom.request_sender_id === userId
-          ? chatRoom.request_receiver_id
-          : chatRoom.request_sender_id;
-
-      // Add to user_blocks_reports
-      const blockReportId = `br_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const blockRecord: any = {
-        id: blockReportId,
-        actor_user_id: userId,
-        target_user_id: counterpartId,
-        action_type: action,
-        action_location: '',
-        reason_category: reason || 'other',
-        description: reason || 'User action',
-        status: 'actioned',
-        created_at: new Date().toISOString(),
-      };
-
-      db.blocksReports.push(blockRecord);
-
-      // Update chat room status
-      chatRoom.request_status = action === 'block' ? 'declined' : 'restricted';
-
-      return {
-        success: true,
-        action,
-        blocked_user_id: counterpartId,
-        status: chatRoom.request_status,
-      };
-    }
-
-    // Report
-    if (action === 'report') {
-      const counterpartId = match
-        ? match.user_a_id === userId ? match.user_b_id : match.user_a_id
-        : chatRoom.request_sender_id === userId
-          ? chatRoom.request_receiver_id
-          : chatRoom.request_sender_id;
-
-      const reportRecord: any = {
-        id: `br_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        actor_user_id: userId,
-        target_user_id: counterpartId,
-        action_type: 'report',
-        action_location: '',
-        reason_category: reason || 'other',
-        description: reason || 'User report',
-        status: 'open',
-        created_at: new Date().toISOString(),
-      };
-
-      db.blocksReports.push(reportRecord);
-
-      return {
-        success: true,
-        action: 'report',
-        reported_user_id: counterpartId,
-        status: 'open',
-      };
-    }
-
-    // Unmatch
     if (action === 'unmatch') {
-      const counterpartId = match
-        ? match.user_a_id === userId ? match.user_b_id : match.user_a_id
-        : null;
+      if (match) db.matches.delete(match.id);
+      db.chatRooms.delete(chatRoom.id);
+      db.messages = db.messages.filter((m) => m.room_id !== chatRoom.id);
+      return { success: true, action: 'unmatch' };
+    }
+    return { success: true, action };
+  }
 
-      // Remove the match
-      if (match) {
-        db.matches.delete(match.id);
-      }
+  async getRequests(userId: string, direction: 'incoming' | 'outgoing') {
+    if (!userId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
 
-      // Remove the chat room
-      db.chatRooms.delete(conversationId);
+    if (!this.databaseService?.isConnected) {
+      return [];
+    }
 
-      // Remove associated messages
-      db.messages = db.messages.filter((m) => m.room_id !== conversationId);
+    const condition =
+      direction === 'incoming' ? 'r.request_receiver_id = $1' : 'r.request_sender_id = $1';
+    const joinCol =
+      direction === 'incoming' ? 'r.request_sender_id' : 'r.request_receiver_id';
+
+    const res = await this.databaseService.query(
+      `SELECT
+         r.id AS request_id,
+         r.request_status,
+         r.created_at,
+         ${joinCol} AS counterpart_user_id,
+         p.first_name,
+         p.nickname,
+         p.city,
+         p.is_verified,
+         p.avatar_object_key,
+         (SELECT ph.photo_uri FROM user_photos ph
+          WHERE ph.user_id = ${joinCol}
+          ORDER BY ph.is_primary DESC, ph.display_order ASC LIMIT 1) AS primary_photo,
+         (SELECT cm.raw_content FROM chat_messages cm
+          WHERE cm.room_id = r.id
+          ORDER BY cm.created_at ASC LIMIT 1) AS opening_message
+       FROM chat_rooms r
+       JOIN user_profiles p ON p.user_id = ${joinCol}
+       WHERE ${condition}
+         AND r.match_id IS NULL
+         AND r.request_status = 'pending'
+       ORDER BY r.created_at DESC`,
+      [userId],
+    );
+
+    return res.rows.map((r) => ({
+      request_id: r.request_id,
+      user_id: r.counterpart_user_id,
+      name: r.first_name || r.nickname || 'Member',
+      city: r.city || '',
+      is_verified: Boolean(r.is_verified),
+      avatar: r.primary_photo || r.avatar_object_key || null,
+      message: r.opening_message || '',
+      created_at: r.created_at,
+      status: r.request_status,
+    }));
+  }
+
+  async actionOnRequest(userId: string, requestId: string, action: string) {
+    if (!userId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
+    if (!this.databaseService?.isConnected || !this.isUuid(requestId)) {
+      return { success: true, request_id: requestId, action, acted_by: userId };
+    }
+
+    const roomRes = await this.databaseService.query(
+      `SELECT id, request_sender_id, request_receiver_id FROM chat_rooms WHERE id = $1 LIMIT 1`,
+      [requestId],
+    );
+    if (roomRes.rows.length === 0) {
+      throw new NotFoundException('Message request not found');
+    }
+    const room = roomRes.rows[0];
+    const normalized = (action || '').toLowerCase();
+
+    if (normalized === 'accept' || normalized === 'accepted') {
+      const userA = room.request_sender_id < room.request_receiver_id
+        ? room.request_sender_id
+        : room.request_receiver_id;
+      const userB = room.request_sender_id < room.request_receiver_id
+        ? room.request_receiver_id
+        : room.request_sender_id;
+
+      const matchRes = await this.databaseService.query(
+        `INSERT INTO matches (id, user_a_id, user_b_id, status, matched_at)
+         VALUES (gen_random_uuid(), $1, $2, 'active', now())
+         ON CONFLICT (user_a_id, user_b_id) DO UPDATE SET status = 'active'
+         RETURNING id`,
+        [userA, userB],
+      );
+      const matchId = matchRes.rows[0]?.id;
+
+      await this.databaseService.query(
+        `UPDATE chat_rooms SET request_status = 'accepted', match_id = $2 WHERE id = $1`,
+        [room.id, matchId],
+      );
 
       return {
         success: true,
-        action: 'unmatch',
-        unmatched_user_id: counterpartId,
+        request_id: requestId,
+        match_id: matchId,
+        action: 'accepted',
+        acted_by: userId,
       };
     }
 
-    throw new HttpException('Invalid action', HttpStatus.BAD_REQUEST);
+    await this.databaseService.query(
+      `UPDATE chat_rooms SET request_status = 'declined' WHERE id = $1`,
+      [room.id],
+    );
+    return {
+      success: true,
+      request_id: requestId,
+      action: 'declined',
+      acted_by: userId,
+    };
   }
 }

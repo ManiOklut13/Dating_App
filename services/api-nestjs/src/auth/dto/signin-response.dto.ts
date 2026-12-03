@@ -29,6 +29,12 @@ export class SignInUserDto {
 
   @ApiPropertyOptional({ example: 'user' })
   role?: string;
+
+  @ApiPropertyOptional({ example: 'Aarav' })
+  first_name?: string;
+
+  @ApiPropertyOptional({ example: 'Aarav' })
+  nickname?: string;
 }
 
 export class SignInResponseDto {

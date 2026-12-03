@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   PhoneCall,
   Mic,
@@ -47,8 +47,8 @@ export const CallsTab: React.FC<CallsTabProps> = ({
   const [selectedRating, setSelectedRating] = useState<number>(0);
   const [floatingReactions, setFloatingReactions] = useState<FloatingReaction[]>([]);
 
-  const calleeName = directCallTarget?.name || 'Ananya';
-  const calleeAvatar = directCallTarget?.avatar || '/ananya.jpg';
+  const calleeName = directCallTarget?.name || 'Call Partner';
+  const calleeAvatar = directCallTarget?.avatar || '';
   const hasInitiatedRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 

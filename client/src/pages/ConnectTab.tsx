@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Heart,
   Sparkles,
@@ -93,8 +93,8 @@ export interface LikeHistoryItem {
   bio: string;
 }
 
-// Seed 50 realistic match history items from DEMO_PROFILES
 const generate50Matches = (): MatchHistoryItem[] => {
+  if (DEMO_PROFILES.length === 0) return [];
   const list: MatchHistoryItem[] = [];
   const hoursAgo = (h: number) => new Date(Date.now() - h * 3600 * 1000).toISOString();
   for (let i = 0; i < 50; i++) {
@@ -125,8 +125,8 @@ const generate50Matches = (): MatchHistoryItem[] => {
   return list;
 };
 
-// Seed 50 realistic like history items
 const generate50History = (): LikeHistoryItem[] => {
+  if (DEMO_PROFILES.length === 0) return [];
   const list: LikeHistoryItem[] = [];
   const types: ('like' | 'spark' | 'mega_crush' | 'passed')[] = ['like', 'spark', 'mega_crush', 'passed', 'like'];
   for (let i = 0; i < 50; i++) {
@@ -149,69 +149,8 @@ const generate50History = (): LikeHistoryItem[] => {
   return list;
 };
 
-// Spark / Crush items (received or sent)
-const SPARK_CRUSH_LIST: SparkCrushItem[] = [
-  {
-    id: 'sc-1',
-    name: 'Ananya',
-    age: 24,
-    city: 'Hyderabad, Jubilee Hills',
-    avatar: DEMO_PROFILES[0].photo_urls[0],
-    type: 'mega_crush',
-    direction: 'received',
-    message: 'Loved your playlist choice! Coffee this weekend?',
-    timestamp: '15m ago',
-    interests: ['Specialty Coffee ☕', 'Indie Vinyl 🎵', 'Modern Art 🎨'],
-  },
-  {
-    id: 'sc-2',
-    name: 'Kavya',
-    age: 23,
-    city: 'Bengaluru, Indiranagar',
-    avatar: DEMO_PROFILES[1].photo_urls[0],
-    type: 'spark',
-    direction: 'received',
-    message: 'Your sketches look fantastic ✏️',
-    timestamp: '1h ago',
-    interests: ['Design Systems 📐', 'Filter Coffee ☕'],
-  },
-  {
-    id: 'sc-3',
-    name: 'Meera',
-    age: 25,
-    city: 'Hyderabad, Banjara Hills',
-    avatar: DEMO_PROFILES[2].photo_urls[0],
-    type: 'mega_crush',
-    direction: 'sent',
-    message: 'Would love to discuss magical realism books!',
-    timestamp: '3h ago',
-    interests: ['Books 📚', 'Classical Dance 💃', 'Vinyl 🎶'],
-  },
-  {
-    id: 'sc-4',
-    name: 'Riya',
-    age: 24,
-    city: 'Mumbai, Bandra West',
-    avatar: DEMO_PROFILES[3].photo_urls[0],
-    type: 'spark',
-    direction: 'received',
-    message: 'Bandra sunsets are unmatched 🌅',
-    timestamp: '5h ago',
-    interests: ['Pottery 🏺', 'Acoustic Rock 🎸'],
-  },
-  {
-    id: 'sc-5',
-    name: 'Ishita',
-    age: 26,
-    city: 'Hyderabad, Gachibowli',
-    avatar: DEMO_PROFILES[4].photo_urls[0],
-    type: 'spark',
-    direction: 'sent',
-    message: 'Let us hit the badminton court sometime 🏸',
-    timestamp: 'Yesterday',
-    interests: ['Badminton 🏸', 'Tech Startups 🚀'],
-  },
-];
+// Spark / Crush items (loaded dynamically from backend)
+const SPARK_CRUSH_LIST: SparkCrushItem[] = [];
 
 // Icebreaker prompts list
 const ICEBREAKER_PROMPTS = [

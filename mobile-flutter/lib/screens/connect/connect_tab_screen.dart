@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../data/profiles_data.dart';
+import '../../models/call_user.dart';
 import '../../models/discovery_connect_models.dart';
 import '../../services/api_client.dart';
+import '../../services/call_history_service.dart';
 import '../calls/live_interactive_call_screen.dart';
 
 class ConnectTabScreen extends StatefulWidget {
@@ -21,16 +23,16 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
   late final AnimationController _waveCtrl;
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
-  Color get _cardBg => _isDark ? const Color(0xFF1B1119) : Colors.white;
+  Color get _cardBg => _isDark ? const Color(0xFF121212) : Colors.white;
   Color get _elevatedBg =>
-      _isDark ? const Color(0xFF241822) : const Color(0xFFF3F4F6);
+      _isDark ? const Color(0xFF1C1C1E) : const Color(0xFFEFEFEF);
   Color get _innerBg =>
-      _isDark ? const Color(0xFF140A12) : const Color(0xFFF8FAFC);
+      _isDark ? const Color(0xFF000000) : const Color(0xFFFAFAFA);
   Color get _borderCol =>
-      _isDark ? const Color(0xFF2E1E2B) : Colors.grey.shade200;
-  Color get _primaryText => _isDark ? Colors.white : const Color(0xFF181A24);
+      _isDark ? const Color(0xFF262626) : const Color(0xFFDBDBDB);
+  Color get _primaryText => _isDark ? Colors.white : const Color(0xFF262626);
   Color get _mutedText =>
-      _isDark ? const Color(0xFF9CA3AF) : Colors.grey.shade600;
+      _isDark ? const Color(0xFFA8A8A8) : const Color(0xFF737373);
 
   final List<String> _filters = [
     'Recommended',
@@ -47,100 +49,8 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
   String _selectedLanguage = 'Any';
   bool _verifiedOnly = false;
 
-  final List<Map<String, dynamic>> _allCallUsers = const [
-    {
-      'id': 'f_1',
-      'name': 'Kavya',
-      'age': 23,
-      'gender': 'Women',
-      'distanceKm': 3,
-      'isOnline': true,
-      'isRecommended': true,
-      'verified': true,
-      'language': 'Telugu',
-      'sticker': '🦊',
-      'callType': 'Both',
-      'ringColor': Color(0xFF38BDF8),
-      'interests': ['Coffee Lover', 'Telugu Melodies', 'Road Trips'],
-      'avatar':
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      'id': 'f_2',
-      'name': 'Aanya',
-      'age': 24,
-      'gender': 'Women',
-      'distanceKm': 14,
-      'isOnline': true,
-      'isRecommended': true,
-      'verified': true,
-      'language': 'Hindi',
-      'sticker': '🐰',
-      'callType': 'Video',
-      'ringColor': Color(0xFFEC4899),
-      'interests': ['Photography', 'Movies & Cinema', 'Coffee Lover'],
-      'avatar':
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      'id': 'f_3',
-      'name': 'Rohan',
-      'age': 26,
-      'gender': 'Men',
-      'distanceKm': 2,
-      'isOnline': true,
-      'isRecommended': false,
-      'verified': true,
-      'language': 'English',
-      'sticker': '🐼',
-      'callType': 'Audio',
-      'ringColor': Color(0xFF22C55E),
-      'interests': ['PC Gaming', 'Gym & Weight Training', 'Cricket'],
-      'avatar':
-          'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      'id': 'f_4',
-      'name': 'Sneha',
-      'age': 22,
-      'gender': 'Women',
-      'distanceKm': 5,
-      'isOnline': false,
-      'isRecommended': true,
-      'verified': true,
-      'language': 'Tamil',
-      'sticker': '🐱',
-      'callType': 'Both',
-      'ringColor': Color(0xFFA855F7),
-      'interests': ['Road Trips', 'Anime', 'Live Concerts'],
-      'avatar':
-          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      'id': 'f_5',
-      'name': 'Nikhil',
-      'age': 25,
-      'gender': 'Men',
-      'distanceKm': 6,
-      'isOnline': false,
-      'isRecommended': true,
-      'verified': false,
-      'language': 'Telugu',
-      'sticker': '🦁',
-      'callType': 'Both',
-      'ringColor': Color(0xFFF59E0B),
-      'interests': ['Bike Rides', 'Street Food', 'PC Gaming'],
-      'avatar':
-          'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80',
-    },
-  ];
-
-  final Set<String> _myInterests = const {
-    'Coffee Lover',
-    'PC Gaming',
-    'Road Trips',
-    'Telugu Melodies',
-  };
+  final List<Map<String, dynamic>> _allCallUsers = [];
+  final Set<String> _myInterests = const {};
 
   List<Map<String, dynamic>> get _filteredCallUsers {
     final results = _allCallUsers.where((user) {
@@ -422,7 +332,9 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
     );
   }
 
-  final List<SparkCrushItem> _megaCrushes = kSparkCrushList;
+  final List<SparkCrushItem> _megaCrushes = [];
+  final List<Map<String, dynamic>> _remoteLikes = [];
+  final List<Map<String, dynamic>> _remoteMatches = [];
 
   @override
   void initState() {
@@ -436,10 +348,77 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
 
   Future<void> _hydrateConnectFromBackend() async {
     try {
-      await Future.wait([
+      final results = await Future.wait([
         ApiClient.instance.getMatches().catchError((_) => <String, dynamic>{}),
         ApiClient.instance.getLikesYou().catchError((_) => <String, dynamic>{}),
+        ApiClient.instance.getDiscoveryDeck().catchError((_) => <String, dynamic>{}),
       ]);
+
+      final matchesRaw = results[0]['matches'];
+      final likesRaw = results[1]['likes_stack'];
+      final deckRaw = results[2]['deck'];
+
+      if (!mounted) return;
+      setState(() {
+        _remoteMatches.clear();
+        if (matchesRaw is List) {
+          for (final item in matchesRaw.whereType<Map>()) {
+            _remoteMatches.add(Map<String, dynamic>.from(item));
+          }
+        }
+
+        _remoteLikes.clear();
+        _megaCrushes.clear();
+        if (likesRaw is List) {
+          for (final item in likesRaw.whereType<Map>()) {
+            final map = Map<String, dynamic>.from(item);
+            _remoteLikes.add(map);
+            if ((map['action_type'] ?? '') == 'spark') {
+              _megaCrushes.add(SparkCrushItem(
+                id: (map['actor_user_id'] ?? '').toString(),
+                name: (map['nickname'] ?? 'Member').toString(),
+                age: int.tryParse((map['age'] ?? '24').toString()) ?? 24,
+                city: (map['city'] ?? '').toString(),
+                avatar: (map['blurred_avatar'] ?? '').toString(),
+                type: 'mega_crush',
+                direction: 'received',
+                timestamp: (map['created_at'] ?? 'Recent').toString(),
+                interests: const [],
+              ));
+            }
+          }
+        }
+
+        _allCallUsers.clear();
+        if (deckRaw is List) {
+          for (final item in deckRaw.whereType<Map>()) {
+            final photos = item['photo_urls'] is List
+                ? (item['photo_urls'] as List).map((e) => e.toString()).toList()
+                : <String>[];
+            _allCallUsers.add({
+              'id': (item['user_id'] ?? '').toString(),
+              'name': (item['nickname'] ?? 'Member').toString(),
+              'age': int.tryParse((item['age'] ?? '24').toString()) ?? 24,
+              'gender': 'Everyone',
+              'distanceKm':
+                  double.tryParse((item['distance_km'] ?? '5').toString())?.round() ?? 5,
+              'isOnline': true,
+              'isRecommended': true,
+              'verified': item['is_verified'] == true,
+              'language': 'English',
+              'sticker': '✨',
+              'callType': 'Both',
+              'ringColor': const Color(0xFFE1306C),
+              'interests': (item['interests'] is List)
+                  ? (item['interests'] as List).map((e) => e.toString()).toList()
+                  : <String>[],
+              'avatar': photos.isNotEmpty
+                  ? photos.first
+                  : (item['avatar_object_key'] ?? '').toString(),
+            });
+          }
+        }
+      });
     } catch (_) {}
   }
 
@@ -1088,11 +1067,12 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _metricBox('3h 42m', 'Time Spent', Icons.timer,
-                      const Color(0xFFEC4899)),
-                  _metricBox('18 Calls', 'Total Calls', Icons.phone_in_talk,
+                  _metricBox('0m', 'Time Spent', Icons.timer,
+                      const Color(0xFFE1306C)),
+                  _metricBox('${CallHistoryService.instance.history.length} Calls',
+                      'Total Calls', Icons.phone_in_talk,
                       const Color(0xFF22C55E)),
-                  _metricBox('+28% Wk', 'Weekly Insights', Icons.trending_up,
+                  _metricBox('Live', 'Weekly Insights', Icons.trending_up,
                       const Color(0xFFF59E0B)),
                 ],
               ),
@@ -1115,31 +1095,44 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0x26EC4899),
+                color: const Color(0x1AE1306C),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: const Text('Recent Voice & Video',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFEC4899))),
+                      color: Color(0xFFE1306C))),
             ),
           ],
         ),
         const SizedBox(height: 10),
 
-        _callHistoryTile('Kavya', 'Video Call • 14m 20s', 'Today, 11:20 AM',
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-            isVideo: true, rating: '5.0 ⭐'),
-        _callHistoryTile('Aanya', 'Audio Call • 8m 45s', 'Yesterday, 8:15 PM',
-            'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
-            isVideo: false, rating: '4.8 ⭐'),
-        _callHistoryTile('Rohan', 'Audio Call • 12m 10s', 'Nov 15, 6:40 PM',
-            'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=800&q=80',
-            isVideo: false, rating: '4.9 ⭐'),
-        _callHistoryTile('Sneha', 'Video Call • 22m 30s', 'Nov 14, 9:05 PM',
-            'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
-            isVideo: true, rating: '5.0 ⭐'),
+        if (CallHistoryService.instance.history.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: _cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _borderCol),
+            ),
+            child: Text(
+              'No call history yet. Join an audio or video call above!',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: _mutedText),
+            ),
+          )
+        else
+          ...CallHistoryService.instance.history.map(
+            (h) => _callHistoryTile(
+              h.user.name,
+              '${h.type == CallType.video ? 'Video' : 'Audio'} Call • ${h.durationLabel}',
+              h.timestamp.toLocal().toString().split('.').first,
+              h.user.avatarUrl ?? '',
+              isVideo: h.type == CallType.video,
+              rating: h.user.isVerified ? 'Verified' : '',
+            ),
+          ),
         const SizedBox(height: 20),
       ],
     );
@@ -1183,7 +1176,17 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
       ),
       child: Row(
         children: [
-          CircleAvatar(radius: 20, backgroundImage: NetworkImage(avatar)),
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: _elevatedBg,
+            backgroundImage: avatar.startsWith('http') ? NetworkImage(avatar) : null,
+            child: avatar.startsWith('http')
+                ? null
+                : Text(
+                    name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '?',
+                    style: TextStyle(fontWeight: FontWeight.bold, color: _primaryText),
+                  ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1251,20 +1254,18 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // SUB-TAB 2: LIKES (TERMINOLOGY "MEGA CRUSH" & 50-ITEM VERTICAL REELS SCROLL BOX)
+  // SUB-TAB 2: LIKES (MEGA CRUSH & INCOMING LIKES STACK FROM BACKEND)
   // ─────────────────────────────────────────────────────────────────────────────
   Widget _buildLikesSubTab() {
-    final history = generate50LikesHistory();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 🔥 Mega Crushes (5) (Priority Matches pink label)
+        // 🔥 Mega Crushes (Priority Matches)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '🔥 Mega Crushes (5)',
+              'Mega Crushes (${_megaCrushes.length})',
               style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
@@ -1273,64 +1274,88 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: const Color(0x33EC4899),
+                color: const Color(0x1AE1306C),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: const Text('Priority Matches',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFEC4899))),
+                      color: Color(0xFFE1306C))),
             ),
           ],
         ),
         const SizedBox(height: 10),
 
-        SizedBox(
-          height: 130,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: _megaCrushes.length,
-            itemBuilder: (context, i) {
-              final s = _megaCrushes[i];
-              return Container(
-                width: 105,
-                margin: const EdgeInsets.only(right: 10),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _borderCol),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircleAvatar(
-                      radius: 28,
-                      backgroundImage: NetworkImage(s.avatar),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${s.name}, ${s.age}',
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryText),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const Text(
-                      'Mega Crush',
-                      style: TextStyle(
-                          fontSize: 9.5,
-                          color: Color(0xFFEC4899),
-                          fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              );
-            },
+        if (_megaCrushes.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _cardBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _borderCol),
+            ),
+            child: Text(
+              'No priority Mega Crushes yet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: _mutedText),
+            ),
+          )
+        else
+          SizedBox(
+            height: 130,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: _megaCrushes.length,
+              itemBuilder: (context, i) {
+                final s = _megaCrushes[i];
+                return Container(
+                  width: 105,
+                  margin: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: _cardBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _borderCol),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: _elevatedBg,
+                        backgroundImage:
+                            s.avatar.startsWith('http') ? NetworkImage(s.avatar) : null,
+                        child: s.avatar.startsWith('http')
+                            ? null
+                            : Text(
+                                s.name.isNotEmpty ? s.name[0].toUpperCase() : '?',
+                                style: TextStyle(
+                                    color: _primaryText, fontWeight: FontWeight.bold),
+                              ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${s.name}, ${s.age}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _primaryText),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const Text(
+                        'Mega Crush',
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            color: Color(0xFFE1306C),
+                            fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-        ),
         const SizedBox(height: 18),
 
         // Weekly Activity & Insights (Live Analytics) - 4-column stat box
@@ -1347,15 +1372,15 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
               Row(
                 children: [
                   const Icon(Icons.analytics_outlined,
-                      color: Color(0xFF38BDF8), size: 16),
+                      color: Color(0xFF0095F6), size: 16),
                   const SizedBox(width: 6),
-                  Text('Weekly Activity & Insights',
+                  Text('Activity & Insights',
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                           color: _primaryText)),
                   const Spacer(),
-                  Text('Live Analytics',
+                  Text('Live',
                       style: TextStyle(fontSize: 10, color: _mutedText)),
                 ],
               ),
@@ -1363,10 +1388,10 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _statItem('24', 'Likes Sent', '+18%'),
-                  _statItem('8', 'Mega Crushes', '+35%'),
-                  _statItem('3', 'Top Admirers', '100%'),
-                  _statItem('8', 'Matches/Wk', '92% rate'),
+                  _statItem('${_remoteLikes.length}', 'Likes You', 'Live'),
+                  _statItem('${_megaCrushes.length}', 'Mega Crushes', 'Priority'),
+                  _statItem('${_allCallUsers.length}', 'Nearby', 'Active'),
+                  _statItem('${_remoteMatches.length}', 'Matches', 'Active'),
                 ],
               ),
             ],
@@ -1374,11 +1399,10 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
         ),
         const SizedBox(height: 18),
 
-        // 10 People Liked You
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('10 People Liked You',
+            Text('${_remoteLikes.length} People Liked You',
                 style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -1386,11 +1410,11 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: const Color(0x2622C55E),
+                color: const Color(0x1A22C55E),
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: const Color(0x8022C55E)),
+                border: Border.all(color: const Color(0x6622C55E)),
               ),
-              child: const Text('Free Tier v1: Full View Active',
+              child: const Text('Real-Time Stack',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
@@ -1400,174 +1424,131 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
         ),
         const SizedBox(height: 10),
 
-        SizedBox(
-          height: 65,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: 10,
-            itemBuilder: (context, i) {
-              final p = kDemoProfiles[i % kDemoProfiles.length];
-              return Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: CircleAvatar(
-                  radius: 26,
-                  backgroundImage: NetworkImage(p.photoUrls.first),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 18),
-
-        // Contained 50-Item Vertical Reels Scroll Box in Like History with Snapping
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Likes History (50 Profiles)',
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: _primaryText)),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0x33EC4899),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: const Color(0x66EC4899)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.unfold_more, size: 12, color: Color(0xFFFF8DA1)),
-                  SizedBox(width: 4),
-                  Text('Vertical Reels Snapping',
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFFF8DA1))),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
-        // Contained Box with Vertical Page Snapping
         Container(
-          height: 380,
+          height: _remoteLikes.isEmpty ? 130 : 320,
           decoration: BoxDecoration(
             color: _innerBg,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: _borderCol),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: ListView.builder(
-              physics: const PageScrollPhysics(), // Snapping reels scroll
-              itemCount: history.length, // All 50 items
-              itemBuilder: (ctx, i) {
-                final h = history[i];
-                final isMegaCrush = h.type == 'mega_crush';
-                final isPass = h.type == 'passed';
-                final badgeColor = isMegaCrush
-                    ? const Color(0xFFEC4899)
-                    : isPass
-                        ? const Color(0xFF6B7280)
-                        : const Color(0xFF22C55E);
-
-                return Container(
-                  height: 95,
-                  margin:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isMegaCrush ? const Color(0x66EC4899) : _borderCol,
-                    ),
+          child: _remoteLikes.isEmpty
+              ? Center(
+                  child: Text(
+                    'No incoming likes yet. Keep swiping on Home!',
+                    style: TextStyle(fontSize: 13, color: _mutedText),
                   ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                          radius: 26, backgroundImage: NetworkImage(h.avatar)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Row(
+                )
+              : ListView.builder(
+                  itemCount: _remoteLikes.length,
+                  itemBuilder: (ctx, i) {
+                    final item = _remoteLikes[i];
+                    final name = (item['nickname'] ?? 'Member').toString();
+                    final age = (item['age'] ?? 24).toString();
+                    final city = (item['city'] ?? '').toString();
+                    final avatar = (item['blurred_avatar'] ?? '').toString();
+                    final targetId = (item['actor_user_id'] ?? '').toString();
+                    final isMega = (item['action_type'] ?? '') == 'spark';
+                    final badgeColor =
+                        isMega ? const Color(0xFFE1306C) : const Color(0xFF22C55E);
+
+                    return Container(
+                      height: 88,
+                      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: _cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _borderCol),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: _elevatedBg,
+                            backgroundImage:
+                                avatar.startsWith('http') ? NetworkImage(avatar) : null,
+                            child: avatar.startsWith('http')
+                                ? null
+                                : Text(
+                                    name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                    style: TextStyle(
+                                        color: _primaryText,
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('${h.name}, ${h.age}',
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                        color: _primaryText)),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: badgeColor.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                        color:
-                                            badgeColor.withValues(alpha: 0.4)),
-                                  ),
-                                  child: Text(
-                                    isMegaCrush
-                                        ? 'MEGA CRUSH'
-                                        : h.type.toUpperCase(),
-                                    style: TextStyle(
-                                        fontSize: 8.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: badgeColor),
-                                  ),
+                                Row(
+                                  children: [
+                                    Text('$name, $age',
+                                        style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: _primaryText)),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: badgeColor.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        isMega ? 'MEGA CRUSH' : 'LIKED YOU',
+                                        style: TextStyle(
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: badgeColor),
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                if (city.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(city,
+                                      style: TextStyle(
+                                          fontSize: 11, color: _mutedText)),
+                                ],
                               ],
                             ),
-                            const SizedBox(height: 3),
-                            Text('${h.city} • ${h.timestamp}',
-                                style:
-                                    TextStyle(fontSize: 11, color: _mutedText)),
-                            Text(
-                              h.interests.take(2).join(' • '),
-                              style: const TextStyle(
-                                  fontSize: 10, color: Color(0xFFFF8DA1)),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content: Text('Matched with ${h.name}! ✨')),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                                colors: [Color(0xFFE11D48), Color(0xFFEC4899)]),
-                            borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Text('Match',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white)),
-                        ),
+                          GestureDetector(
+                            onTap: () async {
+                              if (targetId.isNotEmpty) {
+                                try {
+                                  await ApiClient.instance.recordSwipe(
+                                      targetId: targetId, action: 'like');
+                                  await _hydrateConnectFromBackend();
+                                } catch (_) {}
+                              }
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Matched with $name!')),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE1306C),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text('Match',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white)),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
+                    );
+                  },
+                ),
         ),
         const SizedBox(height: 20),
       ],
@@ -1595,20 +1576,17 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // SUB-TAB 3: MATCHES
+  // SUB-TAB 3: MATCHES (LIVE FROM POSTGRESQL)
   // ─────────────────────────────────────────────────────────────────────────────
   Widget _buildMatchesSubTab() {
-    final matches = generate50Matches();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 🏆 Weekly Vibe Scoreboard (Top 3 Vibed)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              '🏆 Weekly Vibe Scoreboard',
+              'Your Matches (${_remoteMatches.length})',
               style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
@@ -1617,219 +1595,147 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: const Color(0x26F59E0B),
+                color: const Color(0x1AE1306C),
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: const Text('Top 3 Vibed',
+              child: const Text('Verified Real Matches',
                   style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFF59E0B))),
+                      color: Color(0xFFE1306C))),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
-        Row(
-          children: [
-            _podiumCard('#1 Ananya', '98% Vibe',
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-                isGold: true),
-            const SizedBox(width: 8),
-            _podiumCard('#2 Kavya', '97% Vibe',
-                'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80'),
-            const SizedBox(width: 8),
-            _podiumCard('#3 Meera', '96% Vibe',
-                'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80'),
+        if (_remoteMatches.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: _cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _borderCol),
+            ),
+            child: Column(
+              children: [
+                Icon(Icons.favorite_border_rounded, size: 34, color: _mutedText),
+                const SizedBox(height: 10),
+                Text(
+                  'No matches yet',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: _primaryText),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'When you and someone both like each other on Home, your real match appears here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12.5, color: _mutedText),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          if (_remoteMatches.length >= 2) ...[
+            Text('Make First Move',
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: _primaryText)),
+            const SizedBox(height: 10),
+            Row(
+              children: _remoteMatches.take(2).map((m) {
+                final c = m['counterpart'] is Map
+                    ? Map<String, dynamic>.from(m['counterpart'] as Map)
+                    : <String, dynamic>{};
+                final name = (c['nickname'] ?? 'Match').toString();
+                final avatar = (c['avatar'] ?? '').toString();
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: _makeFirstMoveCard(name, 'Matched', avatar),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 18),
           ],
-        ),
-        const SizedBox(height: 18),
-
-        // Make First Move (Break the ice)
-        Text('Make First Move',
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: _primaryText)),
-        const SizedBox(height: 10),
-
-        Row(
-          children: [
-            Expanded(
-                child: _makeFirstMoveCard('Ananya', '99% Match',
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80')),
-            const SizedBox(width: 10),
-            Expanded(
-                child: _makeFirstMoveCard('Kavya', '98% Match',
-                    'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80')),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // Matches History (50)
-        Text('Matches History (50)',
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: _primaryText)),
-        const SizedBox(height: 10),
-
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 6,
-          itemBuilder: (ctx, i) {
-            final m = matches[i];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: _cardBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _borderCol),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                      radius: 20, backgroundImage: NetworkImage(m.avatar)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('${m.name}, ${m.age} • ${m.matchPercentage}%',
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: _primaryText)),
-                        Text('${m.city} • ${m.lastActive}',
-                            style: TextStyle(fontSize: 10.5, color: _mutedText)),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.call,
-                        color: Color(0xFF22C55E), size: 18),
-                    onPressed: () => _startCall(m.name, m.avatar, false),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.chat_bubble_outline,
-                        color: Color(0xFFEC4899), size: 18),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text('Opening chat with ${m.name}...')),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-
-        // Potential Matches (10)
-        Text('Potential Matches (10)',
-            style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: _primaryText)),
-        const SizedBox(height: 10),
-
-        SizedBox(
-          height: 60,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: 10,
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _remoteMatches.length,
             itemBuilder: (ctx, i) {
-              final m = matches[i];
-              return GestureDetector(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                        content:
-                            Text('Previewing ${m.name}\'s profile card ✨')),
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: CircleAvatar(
-                    radius: 26,
-                    backgroundImage: NetworkImage(m.avatar),
-                  ),
+              final m = _remoteMatches[i];
+              final c = m['counterpart'] is Map
+                  ? Map<String, dynamic>.from(m['counterpart'] as Map)
+                  : <String, dynamic>{};
+              final name = (c['nickname'] ?? 'Match').toString();
+              final city = (c['city'] ?? '').toString();
+              final avatar = (c['avatar'] ?? '').toString();
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _borderCol),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: _elevatedBg,
+                      backgroundImage:
+                          avatar.startsWith('http') ? NetworkImage(avatar) : null,
+                      child: avatar.startsWith('http')
+                          ? null
+                          : Text(
+                              name.isNotEmpty ? name[0].toUpperCase() : '?',
+                              style: TextStyle(
+                                  color: _primaryText,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _primaryText)),
+                          if (city.isNotEmpty)
+                            Text(city,
+                                style:
+                                    TextStyle(fontSize: 11, color: _mutedText)),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.call,
+                          color: Color(0xFF22C55E), size: 18),
+                      onPressed: () => _startCall(name, avatar, false),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.chat_bubble_outline,
+                          color: Color(0xFFE1306C), size: 18),
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Open Chats tab to message $name')),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               );
             },
           ),
-        ),
-        const SizedBox(height: 14),
-
-        // Matched Recently Metrics
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: _cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _borderCol),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.bolt, color: Color(0xFFF59E0B), size: 16),
-              const SizedBox(width: 6),
-              Text(
-                '18.4% swipe-to-match • 94% avg compatibility',
-                style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: _mutedText),
-              ),
-            ],
-          ),
-        ),
+        ],
         const SizedBox(height: 20),
       ],
-    );
-  }
-
-  Widget _podiumCard(String rankAndName, String vibeScore, String avatar,
-      {bool isGold = false}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: _cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isGold ? const Color(0xFFF59E0B) : _borderCol,
-            width: isGold ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            CircleAvatar(radius: 24, backgroundImage: NetworkImage(avatar)),
-            const SizedBox(height: 6),
-            Text(
-              rankAndName,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: _primaryText),
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              vibeScore,
-              style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: isGold
-                      ? const Color(0xFFF59E0B)
-                      : const Color(0xFFEC4899)),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1843,7 +1749,18 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
       ),
       child: Column(
         children: [
-          CircleAvatar(radius: 26, backgroundImage: NetworkImage(avatar)),
+          CircleAvatar(
+            radius: 26,
+            backgroundColor: _elevatedBg,
+            backgroundImage: avatar.startsWith('http') ? NetworkImage(avatar) : null,
+            child: avatar.startsWith('http')
+                ? null
+                : Text(
+                    name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    style: TextStyle(
+                        color: _primaryText, fontWeight: FontWeight.bold),
+                  ),
+          ),
           const SizedBox(height: 6),
           Text(name,
               style: TextStyle(
@@ -1862,7 +1779,7 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
                 child: GestureDetector(
                   onTap: () {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Chat opened with $name')),
+                      SnackBar(content: Text('Open Chats tab to chat with $name')),
                     );
                   },
                   child: Container(
@@ -1888,12 +1805,11 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                          colors: [Color(0xFFE11D48), Color(0xFFEC4899)]),
+                      color: const Color(0xFFE1306C),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
-                    child: const Text('💡 Prompt',
+                    child: const Text('Prompt',
                         style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,

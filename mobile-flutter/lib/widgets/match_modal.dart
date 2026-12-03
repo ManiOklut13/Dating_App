@@ -10,9 +10,9 @@ class MatchModal extends StatelessWidget {
 
   const MatchModal({
     super.key,
-    this.matchedName = 'Ananya',
-    this.matchedAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
-    this.userAvatar = 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=80',
+    this.matchedName = 'Match',
+    this.matchedAvatar = '',
+    this.userAvatar = '',
     this.onStartChat,
     this.onKeepSwiping,
   });

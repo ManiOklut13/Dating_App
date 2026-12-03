@@ -56,6 +56,8 @@ const WIZARD_STEP_VALUES: (number | WizardStepKey)[] = [
  */
 const GENDER_ALIASES: Record<string, string> = {
   'non-binary': 'non_binary',
+  'man': 'male',
+  'woman': 'female',
 };
 
 export class OnboardingWizardDto {
@@ -76,7 +78,17 @@ export class OnboardingWizardDto {
 
   @IsOptional()
   @IsString()
-  @MinLength(2, { message: 'Nickname must be at least 2 characters long' })
+  @MaxLength(100)
+  first_name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  last_name?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1, { message: 'Nickname must be at least 1 character long' })
   @MaxLength(50, { message: 'Nickname cannot exceed 50 characters' })
   nickname?: string;
 
@@ -113,14 +125,75 @@ export class OnboardingWizardDto {
 
   /**
    * Photo URLs uploaded to Cloud Storage.
-   * Enforces minimum 3 photos when photo step is submitted.
    */
   @IsOptional()
   @IsArray({ message: 'photo_urls must be an array of image URLs' })
-  @ArrayMinSize(3, { message: 'At least 3 profile photos are required for safety and discovery verification' })
+  @ArrayMinSize(1, { message: 'At least 1 profile photo is required' })
   @ArrayMaxSize(7, { message: 'A maximum of 7 profile photos is allowed' })
   @IsString({ each: true })
   photo_urls?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  profession?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  education?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  interests?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  looking_for?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  sexual_orientations?: string[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(18)
+  @Max(100)
+  min_age?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(18)
+  @Max(100)
+  max_age?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(500)
+  max_distance_km?: number;
+
+  @IsOptional()
+  @IsIn(['everyone', 'matches', 'nobody'])
+  who_can_message?: 'everyone' | 'matches' | 'nobody';
+
+  @IsOptional()
+  @IsBoolean()
+  push_notifications_enabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  is_voice_verified?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  complete_onboarding?: boolean;
 
   @IsOptional()
   @IsBoolean()

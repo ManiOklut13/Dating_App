@@ -140,7 +140,7 @@ export class DiscoveryService {
         effectiveRadius,
       ]);
 
-      if (result.rows && result.rows.length > 0) {
+      if (this.databaseService?.isConnected) {
         // Fetch remaining quotas for user
         const quotaRes = await this.databaseService.query(
           `SELECT daily_sparks_left, daily_reverts_left 
@@ -160,16 +160,15 @@ export class DiscoveryService {
             user_id: row.user_id,
             nickname: row.nickname,
             bio: row.bio || '',
-            city: row.city || 'Mumbai',
-            distance_km: Number(row.distance_km || 2.5),
+            city: row.city || '',
+            distance_km: Number(row.distance_km || 0),
             age: Number(row.age),
-            photo_urls:
-              Array.isArray(row.photo_urls) && row.photo_urls.length > 0
-                ? row.photo_urls
-                : ['/ananya.jpg'],
+            photo_urls: Array.isArray(row.photo_urls)
+              ? row.photo_urls.filter(Boolean)
+              : [],
             is_verified: !!row.is_verified,
-            profile_progress: row.profile_progress || 80,
-            avatar_object_key: row.avatar_object_key || 'avatar_neon_tiger',
+            profile_progress: row.profile_progress || 0,
+            avatar_object_key: row.avatar_object_key || null,
           })),
           count: result.rows.length,
           quotas: {
@@ -221,10 +220,10 @@ export class DiscoveryService {
         [currentUserId],
       );
 
-      if (res.rows && res.rows.length > 0) {
+      if (this.databaseService?.isConnected) {
         return {
           success: true,
-          radar_users: res.rows.map((r) => ({
+          radar_users: (res.rows || []).map((r) => ({
             user_id: r.user_id,
             nickname: r.nickname,
             city: r.city,
@@ -296,10 +295,10 @@ export class DiscoveryService {
           // Auto-provision chat_room for the match
           if (matchId) {
             await this.databaseService.query(
-              `INSERT INTO chat_rooms (id, match_id, request_status, created_at)
-               VALUES (gen_random_uuid(), $1, 'accepted', now())
+              `INSERT INTO chat_rooms (id, match_id, request_sender_id, request_receiver_id, request_status, created_at)
+               VALUES (gen_random_uuid(), $1, $2, $3, 'accepted', now())
                ON CONFLICT (match_id) DO NOTHING`,
-              [matchId],
+              [matchId, currentUserId, targetId],
             );
           }
 

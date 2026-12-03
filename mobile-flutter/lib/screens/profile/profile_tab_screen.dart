@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../data/profiles_data.dart';
 import '../../models/chat_profile_models.dart';
@@ -155,7 +155,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                                   color: theme.bgElevated,
                                   alignment: Alignment.center,
                                   child: Text(
-                                    match.name.substring(0, 1),
+                                    match.name.isNotEmpty
+                                        ? match.name.substring(0, 1).toUpperCase()
+                                        : '?',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: theme.textPrimary,
@@ -730,7 +732,9 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
                           color: theme.bgElevated,
                           alignment: Alignment.center,
                           child: Text(
-                            profile.name.substring(0, 1),
+                            profile.name.isNotEmpty
+                                ? profile.name.substring(0, 1).toUpperCase()
+                                : '?',
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.bold,
@@ -757,7 +761,7 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
           runSpacing: 6,
           children: [
             Text(
-              '${profile.name}, ${profile.age}',
+              '${profile.name.isNotEmpty ? profile.name : 'Complete your profile'}, ${profile.age}',
               style: TextStyle(
                 fontSize: 25,
                 fontWeight: FontWeight.w800,
@@ -799,34 +803,43 @@ class _ProfileTabScreenState extends State<ProfileTabScreen> {
           children: [
             Icon(Icons.location_on, size: 14, color: theme.textMuted),
             Text(
-              profile.city,
+              profile.city.isNotEmpty ? profile.city : 'Location not set',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: theme.textSecondary,
               ),
             ),
-            Text('•', style: TextStyle(fontSize: 12.5, color: theme.textMuted)),
-            Text(
-              _details.area,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: ProfilePalette.blue,
+            if (_details.area.isNotEmpty) ...[
+              Text('•', style: TextStyle(fontSize: 12.5, color: theme.textMuted)),
+              Text(
+                _details.area,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: ProfilePalette.blue,
+                ),
               ),
-            ),
-            Text('•', style: TextStyle(fontSize: 12.5, color: theme.textMuted)),
-            Text(
-              _details.distanceLabel,
-              style: TextStyle(fontSize: 12.5, color: theme.textMuted),
-            ),
+            ],
+            if (_details.distanceKm > 0) ...[
+              Text('•', style: TextStyle(fontSize: 12.5, color: theme.textMuted)),
+              Text(
+                _details.distanceLabel,
+                style: TextStyle(fontSize: 12.5, color: theme.textMuted),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 7),
-        Text(
-          '${profile.profession} at ${profile.company}',
-          style: TextStyle(fontSize: 13, color: theme.textSecondary),
-        ),
+        if (profile.profession.isNotEmpty || profile.company.isNotEmpty)
+          Text(
+            profile.profession.isNotEmpty && profile.company.isNotEmpty
+                ? '${profile.profession} at ${profile.company}'
+                : (profile.profession.isNotEmpty
+                    ? profile.profession
+                    : profile.company),
+            style: TextStyle(fontSize: 13, color: theme.textSecondary),
+          ),
       ],
     );
   }

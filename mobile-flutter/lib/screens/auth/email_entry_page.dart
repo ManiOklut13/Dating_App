@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/auth_service.dart';
+import '../../services/onboarding_draft.dart';
 import 'email_link_waiting_page.dart';
 
 class EmailEntryPage extends StatefulWidget {
@@ -34,6 +35,7 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
     setState(() => _isSending = true);
 
     final email = _emailController.text.trim();
+    OnboardingDraft.instance.email = email;
     try {
       await AuthService.instance.sendOtp(type: 'email', identifier: email);
     } catch (_) {
@@ -52,7 +54,7 @@ class _EmailEntryPageState extends State<EmailEntryPage> {
       context,
       MaterialPageRoute(
         builder: (_) => EmailLinkWaitingPage(
-          email: _emailController.text.trim(),
+          email: email,
         ),
       ),
     );

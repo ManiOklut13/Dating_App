@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/app_data_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/secure_token_storage.dart';
 
@@ -20,8 +21,8 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final TextEditingController _idCtrl = TextEditingController(text: 'aarav.kapoor@younme.love');
-  final TextEditingController _pwCtrl = TextEditingController(text: 'password123');
+  final TextEditingController _idCtrl = TextEditingController();
+  final TextEditingController _pwCtrl = TextEditingController();
   bool _showPw = false;
   bool _remember = true;
   String _errorMessage = '';
@@ -132,6 +133,7 @@ class _SignInScreenState extends State<SignInScreen> {
     );
 
     if (result.success) {
+      await AppDataService.instance.hydrateAllFromBackend();
       if (mounted) {
         setState(() => _isSubmitting = false);
         widget.onLogin?.call(id, pw);
@@ -139,7 +141,7 @@ class _SignInScreenState extends State<SignInScreen> {
       return;
     }
 
-    // 2. Fallback: Direct Supabase Auth if NestJS server is offline/unreachable
+    // 2. Fallback: Direct Supabase Auth if NestJS server is unreachable
     final msgLower = result.message.toLowerCase();
     final isConnectionFailure = msgLower.contains('could not connect') ||
         msgLower.contains('timed out') ||
@@ -160,6 +162,7 @@ class _SignInScreenState extends State<SignInScreen> {
             userId: supaRes.user!.id,
             email: supaRes.user!.email,
           );
+          await AppDataService.instance.hydrateAllFromBackend();
           if (mounted) {
             setState(() => _isSubmitting = false);
             widget.onLogin?.call(id, pw);
@@ -167,21 +170,6 @@ class _SignInScreenState extends State<SignInScreen> {
           return;
         }
       } catch (_) {}
-
-      // Offline demo fallback for built-in sample credentials when no backend is running
-      if (id == 'aarav.kapoor@younme.love' && pw == 'password123') {
-        await SecureTokenStorage.instance.saveSession(
-          accessToken: 'mock-valid-token',
-          refreshToken: '',
-          userId: '11111111-1111-1111-1111-111111111111',
-          email: id,
-        );
-        if (mounted) {
-          setState(() => _isSubmitting = false);
-          widget.onLogin?.call(id, pw);
-        }
-        return;
-      }
     }
 
     if (mounted) {

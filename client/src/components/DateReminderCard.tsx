@@ -36,7 +36,7 @@ export const DateReminderCard: React.FC<DateReminderCardProps> = ({
     return null;
   }
 
-  const partnerName = scheduledDate.nickname || 'Ananya';
+  const partnerName = scheduledDate.nickname || 'Match';
   const venueLocation = scheduledDate.venue || 'Roastery Coffee House, Banjara Hills';
   const venueAddress = scheduledDate.address || 'Road 45, Jubilee Hills';
 
@@ -79,7 +79,7 @@ export const DateReminderCard: React.FC<DateReminderCardProps> = ({
       onStartCall(
         scheduledDate.with_user_id || '22222222-2222-2222-2222-222222222222',
         partnerName,
-        scheduledDate.avatar || '/ananya.jpg'
+        scheduledDate.avatar || ''
       );
     }
   };

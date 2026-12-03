@@ -409,16 +409,44 @@ class ApiClient {
       _get('${ApiConfig.conversations}/$conversationId/call-history');
 
   // ---------------------------------------------------------------------------
+  // Chat Requests
+  // ---------------------------------------------------------------------------
+  Future<Map<String, dynamic>> getIncomingChatRequests() =>
+      _get('${ApiConfig.baseUrl}/v1/chats/requests/incoming');
+
+  Future<Map<String, dynamic>> getOutgoingChatRequests() =>
+      _get('${ApiConfig.baseUrl}/v1/chats/requests/outgoing');
+
+  Future<Map<String, dynamic>> actionOnChatRequest({
+    required String requestId,
+    required String action,
+  }) =>
+      _post('${ApiConfig.baseUrl}/v1/chats/requests/$requestId/action',
+          data: {'action': action});
+
+  // ---------------------------------------------------------------------------
   // Wallet
   // ---------------------------------------------------------------------------
   Future<Map<String, dynamic>> getWallet() => _get(ApiConfig.wallet);
 
+  Future<Map<String, dynamic>> validatePromoCode({
+    required String packageId,
+    required String promoCode,
+  }) =>
+      _post('${ApiConfig.wallet}/promo/validate', data: {
+        'package_id': packageId,
+        'promo_code': promoCode.trim().toUpperCase(),
+      });
+
   Future<Map<String, dynamic>> purchaseCoins({
     required String packageId,
+    String? promoCode,
     String? paymentId,
   }) =>
       _post(ApiConfig.walletPurchase, data: {
         'package_id': packageId,
+        if (promoCode != null && promoCode.trim().isNotEmpty)
+          'promo_code': promoCode.trim().toUpperCase(),
         if (paymentId != null) 'razorpay_payment_id': paymentId,
         'idempotency_key': 'pur_${DateTime.now().millisecondsSinceEpoch}',
       });

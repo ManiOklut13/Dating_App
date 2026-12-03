@@ -15,6 +15,10 @@ export class PurchasePackageDto {
 
   @IsOptional()
   @IsString()
+  promo_code?: string;
+
+  @IsOptional()
+  @IsString()
   razorpay_payment_id?: string;
 
   @IsOptional()

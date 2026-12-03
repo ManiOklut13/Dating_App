@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../models/discovery_connect_models.dart';
 import '../data/profiles_data.dart';
@@ -61,8 +61,9 @@ class _DiscoveryDeckState extends State<DiscoveryDeck> with TickerProviderStateM
 
     _photoStatusCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
-        if (!mounted) return;
+        if (!mounted || kDemoProfiles.isEmpty) return;
         final candidate = kDemoProfiles[_currentIndex % kDemoProfiles.length];
+        if (candidate.photoUrls.isEmpty) return;
         setState(() {
           _photoIndex = (_photoIndex + 1) % candidate.photoUrls.length;
         });

@@ -27,7 +27,7 @@ export class SignUpDto {
   phone?: string;
 
   @ApiPropertyOptional({
-    example: 'Aarav',
+    example: 'Kiran',
     description: 'First name of the user',
   })
   @IsOptional()
@@ -35,10 +35,34 @@ export class SignUpDto {
   firstName?: string;
 
   @ApiPropertyOptional({
-    example: 'Kapoor',
+    example: 'Reddy',
     description: 'Last name of the user',
   })
   @IsOptional()
   @IsString()
   lastName?: string;
+
+  @ApiPropertyOptional({
+    example: 'Kiran',
+    description: 'First name (snake_case)',
+  })
+  @IsOptional()
+  @IsString()
+  first_name?: string;
+
+  @ApiPropertyOptional({
+    example: 'Reddy',
+    description: 'Last name (snake_case)',
+  })
+  @IsOptional()
+  @IsString()
+  last_name?: string;
+
+  @ApiPropertyOptional({
+    example: 'Kiran',
+    description: 'Preferred display nickname',
+  })
+  @IsOptional()
+  @IsString()
+  nickname?: string;
 }

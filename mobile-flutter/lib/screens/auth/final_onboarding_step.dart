@@ -1,10 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../services/onboarding_draft.dart';
 import '../../services/theme_provider.dart';
 
 class FinalOnboardingStep extends StatefulWidget {
   final ValueChanged<ThemeMode>? onThemeChanged;
   final ValueChanged<bool>? onPushNotificationsChanged;
-  final VoidCallback onEnterHome;
+  final FutureOr<void> Function() onEnterHome;
 
   const FinalOnboardingStep({
     super.key,
@@ -20,6 +22,7 @@ class FinalOnboardingStep extends StatefulWidget {
 class _FinalOnboardingStepState extends State<FinalOnboardingStep> {
   ThemeMode _selectedTheme = ThemeMode.system;
   bool _pushNotificationsEnabled = true;
+  bool _isSaving = false;
 
   @override
   void didChangeDependencies() {
@@ -40,7 +43,18 @@ class _FinalOnboardingStepState extends State<FinalOnboardingStep> {
 
   void _togglePushNotifications(bool enabled) {
     setState(() => _pushNotificationsEnabled = enabled);
+    OnboardingDraft.instance.pushNotificationsEnabled = enabled;
     widget.onPushNotificationsChanged?.call(enabled);
+  }
+
+  Future<void> _handleFinish() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await widget.onEnterHome();
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -205,19 +219,28 @@ class _FinalOnboardingStepState extends State<FinalOnboardingStep> {
                 width: double.infinity,
                 height: 54,
                 child: ElevatedButton(
-                  onPressed: widget.onEnterHome,
+                  onPressed: _isSaving ? null : _handleFinish,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF2E55),
+                    backgroundColor: const Color(0xFFE1306C),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                     elevation: 0,
                   ),
-                  child: const Text(
-                    'Finish & Go to Home',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Finish & Go to Home',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
                 ),
               ),
             ),

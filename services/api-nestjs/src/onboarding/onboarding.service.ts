@@ -124,17 +124,37 @@ export class OnboardingService {
    * Auto-awards Blue Tick Verified Badge when completion is >= 70% and facial liveness is passed.
    */
   public async saveWizardStep(dto: OnboardingWizardDto): Promise<IWizardResponse> {
-    const targetUserId = dto.user_id || DEFAULT_DEMO_USER_ID;
+    const targetUserId = dto.user_id || (process.env.NODE_ENV === 'test' ? DEFAULT_DEMO_USER_ID : '');
+    if (!targetUserId) {
+      throw new BadRequestException('Authenticated user_id is required');
+    }
 
     const user = await this.repository.findUserById(targetUserId);
     const existingProfile = await this.repository.findProfileByUserId(targetUserId);
 
     // Map the API payload onto the canonical user_profiles domain fields
+    const trimmedFirst = dto.first_name?.trim();
+    const trimmedLast = dto.last_name?.trim();
+    const fullFirstName = [trimmedFirst, trimmedLast].filter(Boolean).join(' ').trim();
+    const effectiveNickname = dto.nickname?.trim() || trimmedFirst || existingProfile?.nickname;
+
     const profileUpdate: Partial<IProfileState> = {
       user_id: targetUserId,
-      ...(dto.nickname !== undefined && { nickname: dto.nickname }),
+      ...(fullFirstName ? { first_name: fullFirstName } : {}),
+      ...(effectiveNickname ? { nickname: effectiveNickname } : {}),
       ...(dto.bio !== undefined && { bio: dto.bio }),
       ...(dto.city !== undefined && { city: dto.city }),
+      ...(dto.profession !== undefined && { profession: dto.profession }),
+      ...(dto.education !== undefined && { education: dto.education }),
+      ...(dto.interests !== undefined && { interests: dto.interests }),
+      ...(dto.looking_for !== undefined && { looking_for: dto.looking_for }),
+      ...(dto.sexual_orientations !== undefined && { sexual_orientations: dto.sexual_orientations }),
+      ...(dto.min_age !== undefined && { min_age: dto.min_age }),
+      ...(dto.max_age !== undefined && { max_age: dto.max_age }),
+      ...(dto.max_distance_km !== undefined && { max_distance_km: dto.max_distance_km }),
+      ...(dto.who_can_message !== undefined && { who_can_message: dto.who_can_message }),
+      ...(dto.push_notifications_enabled !== undefined && { push_notifications_enabled: dto.push_notifications_enabled }),
+      ...(dto.is_voice_verified !== undefined && { is_voice_verified: dto.is_voice_verified }),
       ...(dto.languages !== undefined && { languages: dto.languages }),
       ...(dto.liveness_verified !== undefined && {
         liveness_verified: dto.liveness_verified,
@@ -185,6 +205,10 @@ export class OnboardingService {
     // Persist profile
     const savedProfile = await this.repository.upsertProfile(targetUserId, profileUpdate);
 
+    if (dto.complete_onboarding || dto.liveness_verified) {
+      await this.repository.updateUser(targetUserId, {});
+    }
+
     return {
       success: true,
       step_saved: dto.step,
@@ -210,7 +234,10 @@ export class OnboardingService {
     breakdown: IProgressBreakdown;
     profile: IProfileState;
   }> {
-    const targetUserId = userId || DEFAULT_DEMO_USER_ID;
+    const targetUserId = userId || (process.env.NODE_ENV === 'test' ? DEFAULT_DEMO_USER_ID : '');
+    if (!targetUserId) {
+      throw new BadRequestException('Authenticated user_id is required');
+    }
     const dobStr = dto.date_of_birth || dto.dob;
 
     if (!dobStr) {

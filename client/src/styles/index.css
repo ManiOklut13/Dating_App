@@ -7,26 +7,26 @@
   --font-heading: 'Outfit', sans-serif;
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
 
-  /* Color Palette */
-  --bg-dark: #080a10;
-  --bg-surface: #0f121d;
-  --bg-card: rgba(20, 24, 38, 0.75);
+  /* Color Palette — Instagram Clean Dark Mode */
+  --bg-dark: #000000;
+  --bg-surface: #121212;
+  --bg-card: #121212;
   --bg-glass: rgba(255, 255, 255, 0.04);
-  --border-glass: rgba(255, 255, 255, 0.09);
-  --border-glow: rgba(255, 51, 102, 0.3);
+  --border-glass: #262626;
+  --border-glow: rgba(225, 48, 108, 0.35);
 
-  /* Primary Brand Gradients */
-  --flame-pink: #ff2d55;
-  --flame-purple: #9b51e0;
-  --flame-gold: #ff9900;
-  --cyan-vibe: #00e5ff;
-  --emerald-live: #00e676;
+  /* Brand Accents */
+  --flame-pink: #E1306C;
+  --flame-purple: #C13584;
+  --flame-gold: #F56040;
+  --cyan-vibe: #0095F6;
+  --emerald-live: #22C55E;
 
-  --gradient-flame: linear-gradient(135deg, #ff2d55 0%, #ff6b8b 50%, #9b51e0 100%);
-  --gradient-spark: linear-gradient(135deg, #ff9900 0%, #ff5e3a 100%);
-  --gradient-gold: linear-gradient(135deg, #ffd700 0%, #ffaa00 100%);
-  --gradient-cyan: linear-gradient(135deg, #00e5ff 0%, #1e88e5 100%);
-  --gradient-card-overlay: linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(10, 12, 20, 0.85) 75%, #080a10 100%);
+  --gradient-flame: linear-gradient(135deg, #E1306C 0%, #C13584 100%);
+  --gradient-spark: linear-gradient(135deg, #F56040 0%, #E1306C 100%);
+  --gradient-gold: linear-gradient(135deg, #FCAF45 0%, #F77737 100%);
+  --gradient-cyan: linear-gradient(135deg, #0095F6 0%, #1877F2 100%);
+  --gradient-card-overlay: linear-gradient(180deg, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.85) 85%, #000000 100%);
 
   /* Typography */
   --text-primary: #ffffff;
@@ -45,11 +45,9 @@
   --surface-strong: rgba(255, 255, 255, 0.08);
   --surface-hover: rgba(255, 255, 255, 0.12);
   --border-soft: rgba(255, 255, 255, 0.15);
-  /* Translucent chrome for the fixed bottom navigation bar. */
-  --bg-nav: rgba(8, 10, 16, 0.92);
-  /* Base colour of the tinted gradient cards (profile completion, about me…). */
-  --card-base: rgba(15, 18, 29, 0.95);
-  --surface-bubble-incoming: rgba(22, 26, 42, 0.9);
+  --bg-nav: #000000;
+  --card-base: #121212;
+  --surface-bubble-incoming: #262626;
 
   /* Elevation */
   --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.25);
@@ -68,14 +66,14 @@
 
 /* Light Theme Mode */
 body.light-theme {
-  --bg-dark: #f8fafc;
-  --bg-surface: #ffffff;
-  --bg-card: rgba(255, 255, 255, 0.95);
+  --bg-dark: #ffffff;
+  --bg-surface: #fafafa;
+  --bg-card: #ffffff;
   --bg-glass: rgba(0, 0, 0, 0.03);
-  --border-glass: rgba(0, 0, 0, 0.09);
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
+  --border-glass: #dbdbdb;
+  --text-primary: #262626;
+  --text-secondary: #737373;
+  --text-muted: #8e8e8e;
   --bg-hover: rgba(0, 0, 0, 0.05);
   --bg-selected: rgba(255, 45, 85, 0.08);
   --surface-faint: rgba(15, 23, 42, 0.03);

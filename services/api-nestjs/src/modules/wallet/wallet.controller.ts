@@ -34,6 +34,16 @@ export class WalletController {
     return this.walletService.getWallet(effectiveUserId);
   }
 
+  @Post('promo/validate')
+  validatePromo(
+    @Body() body: { promo_code?: string; package_id?: string; pack_id?: string },
+  ) {
+    return this.walletService.validatePromoCode(
+      body?.promo_code,
+      body?.package_id || body?.pack_id,
+    );
+  }
+
   @Post('purchase')
   @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
   purchasePackage(
@@ -45,6 +55,7 @@ export class WalletController {
       ...body,
       user_id: effectiveUserId,
       package_id: body.package_id || body.pack_id,
+      promo_code: body.promo_code,
     };
     return this.walletService.purchasePackage(normalised);
   }

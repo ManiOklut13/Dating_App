@@ -102,15 +102,7 @@ const INTEREST_OPTIONS = [
   { id: 'tech', label: 'Tech & AI 💻' },
 ];
 
-// Preset Avatars for Instant Selection
-const PRESET_AVATARS = [
-  '/ananya.jpg',
-  '/aditya.jpg',
-  '/kavya.jpg',
-  '/zoya.jpg',
-  '/arjun.jpg',
-  '/dev.jpg',
-];
+const PRESET_AVATARS: string[] = [];
 
 export const OnboardingWizardPage: React.FC<OnboardingWizardPageProps> = ({
   onBack,
@@ -124,12 +116,12 @@ export const OnboardingWizardPage: React.FC<OnboardingWizardPageProps> = ({
   const [step1BError, setStep1BError] = useState<string | null>(null);
 
   // STEP 1 STATE: Account & Credentials
-  const [firstName, setFirstName] = useState('Aarav');
-  const [lastName, setLastName] = useState('Kapoor');
-  const [email, setEmail] = useState('aarav.kapoor@younme.love');
-  const [phone, setPhone] = useState('98765 43210');
-  const [password, setPassword] = useState('Love@2026');
-  const [confirmPassword, setConfirmPassword] = useState('Love@2026');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -140,7 +132,7 @@ export const OnboardingWizardPage: React.FC<OnboardingWizardPageProps> = ({
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
   const [otpSentTarget, setOtpSentTarget] = useState<'email' | 'phone' | null>(null);
   const [activeContactMethod, setActiveContactMethod] = useState<'email' | 'phone'>('email');
-  const [otpDigits, setOtpDigits] = useState<string[]>(['2', '0', '2', '6']);
+  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '']);
   const [otpTimer, setOtpTimer] = useState<number>(45);
   const [emailFeedback, setEmailFeedback] = useState<string | null>(null);
   const [phoneFeedback, setPhoneFeedback] = useState<string | null>(null);
@@ -428,26 +420,9 @@ export const OnboardingWizardPage: React.FC<OnboardingWizardPageProps> = ({
     setCurrentStep(2);
   };
 
-  const handleSocialSelect = (provider: 'google' | 'apple' | 'facebook') => {
-    if (provider === 'google') {
-      setFirstName('Aarav');
-      setLastName('Kapoor');
-      setEmail('aarav.google@younme.love');
-      setPhone('98765 43210');
-    } else if (provider === 'apple') {
-      setFirstName('Aarav');
-      setLastName('Kapoor');
-      setEmail('aarav.apple@younme.love');
-      setPhone('98765 43210');
-    } else {
-      setFirstName('Aarav');
-      setLastName('Kapoor');
-      setEmail('aarav.fb@younme.love');
-      setPhone('98765 43210');
-    }
-    setOtpDigits(['2', '0', '2', '6']);
-    setStep1AError(null);
-    setStep1SubPage('B');
+  const handleSocialSelect = (_provider: 'google' | 'apple' | 'facebook') => {
+    setStep1AError('Please enter your name, email, and phone below to continue.');
+    emailInputRef.current?.focus();
   };
 
   return (
@@ -530,7 +505,7 @@ export const OnboardingWizardPage: React.FC<OnboardingWizardPageProps> = ({
                       setFirstName(e.target.value);
                       if (step1AError) setStep1AError(null);
                     }}
-                    placeholder="Aarav"
+                    placeholder="First name"
                     className="form-field-input"
                     required
                   />

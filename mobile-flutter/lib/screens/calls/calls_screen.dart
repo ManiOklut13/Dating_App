@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../models/call_user.dart';
+import '../../services/app_data_service.dart';
 import '../../services/call_history_service.dart';
 import 'audio_call_screen.dart';
 import 'call_ui.dart';
@@ -192,28 +193,61 @@ class _CallsScreenState extends State<CallsScreen> {
     );
   }
 
+  List<_CallContact> get _liveContacts {
+    return AppDataService.instance.conversations
+        .map(
+          (c) => _CallContact(
+            user: CallUser(
+              id: c.id,
+              name: c.name,
+              avatarUrl: c.avatarAsset,
+              isVerified: c.isVerified,
+              city: c.city,
+            ),
+            isOnline: c.isOnline,
+          ),
+        )
+        .toList();
+  }
+
   // ─── Tab body ─────────────────────────────────────────────────────────────
   Widget _buildTabBody() {
+    final contacts = _liveContacts;
     switch (_tab) {
       case 1:
         return _buildContactList(
+          contacts: contacts,
           forVideo: true,
-          sectionLabel: '${_kContacts.length} video call contacts',
+          sectionLabel: '${contacts.length} video call contacts',
         );
       case 2:
         return _buildHistory();
       default:
         return _buildContactList(
+          contacts: contacts,
           forVideo: false,
-          sectionLabel: '${_kContacts.length} audio call contacts',
+          sectionLabel: '${contacts.length} audio call contacts',
         );
     }
   }
 
   Widget _buildContactList({
+    required List<_CallContact> contacts,
     required bool forVideo,
     required String sectionLabel,
   }) {
+    if (contacts.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No call contacts yet.\nMatch with someone to unlock Audio & Video calls.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: CallUi.muted, fontSize: 13.5, height: 1.5),
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -227,8 +261,8 @@ class _CallsScreenState extends State<CallsScreen> {
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.only(bottom: 24),
-            itemCount: _kContacts.length,
-            itemBuilder: (_, i) => _buildContactCard(_kContacts[i], forVideo),
+            itemCount: contacts.length,
+            itemBuilder: (_, i) => _buildContactCard(contacts[i], forVideo),
           ),
         ),
       ],
@@ -303,7 +337,7 @@ class _CallsScreenState extends State<CallsScreen> {
                         ],
                       )
                     : Text(
-                        contact.lastSeen,
+                        user.city.isNotEmpty ? user.city : 'Offline',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: CallUi.muted,
@@ -546,86 +580,11 @@ class _CallsScreenState extends State<CallsScreen> {
 class _CallContact {
   final CallUser user;
   final bool isOnline;
-  final String lastSeen;
 
   const _CallContact({
     required this.user,
     required this.isOnline,
-    this.lastSeen = '',
   });
 }
 
-const _kContacts = <_CallContact>[
-  _CallContact(
-    user: CallUser(
-      id: '22222222-2222-2222-2222-222222222222',
-      name: 'Ananya Sharma',
-      isVerified: true,
-      city: 'Bandra, Mumbai',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-meera-kapoor',
-      name: 'Meera Kapoor',
-      isVerified: true,
-      city: 'Andheri, Mumbai',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-meera-4',
-      name: 'Meera Nair',
-      isVerified: true,
-      city: 'Kochi, Kerala',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-riya-2',
-      name: 'Riya Sen',
-      isVerified: true,
-      city: 'Hauz Khas, Delhi',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-tara-5',
-      name: 'Tara Deshmukh',
-      city: 'Pune, Maharashtra',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-vikram-6',
-      name: 'Vikram Singhania',
-      isVerified: true,
-      city: 'Colaba, Mumbai',
-    ),
-    isOnline: true,
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-aanya-7',
-      name: 'Aanya Patel',
-      city: 'Ahmedabad, Gujarat',
-    ),
-    isOnline: false,
-    lastSeen: 'Last seen 1d ago',
-  ),
-  _CallContact(
-    user: CallUser(
-      id: 'user-kabir-6',
-      name: 'Kabir Kapoor',
-      isVerified: true,
-      city: 'Colaba, Mumbai',
-    ),
-    isOnline: false,
-    lastSeen: 'Last seen 2h ago',
-  ),
-];
+const _kContacts = <_CallContact>[];

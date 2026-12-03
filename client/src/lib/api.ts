@@ -2,9 +2,9 @@ const TOKEN_STORAGE_KEY = 'younme_access_token';
 
 export function getAuthToken(): string {
   try {
-    return window.localStorage.getItem(TOKEN_STORAGE_KEY) || 'mock-valid-token';
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY) || '';
   } catch {
-    return 'mock-valid-token';
+    return '';
   }
 }
 
@@ -23,9 +23,10 @@ export async function apiFetch<T = any>(
   options: RequestInit = {},
 ): Promise<T | null> {
   try {
+    const token = getAuthToken();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${getAuthToken()}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers as Record<string, string> | undefined),
     };
     const res = await fetch(path, { ...options, headers });

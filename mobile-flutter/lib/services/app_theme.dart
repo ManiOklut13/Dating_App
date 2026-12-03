@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'theme_service.dart';
 
 class AppTheme {
-  static const Color primaryColor = Color(0xFFE11D48);
-  static const Color accentTint = Color(0xFF7C3AED);
-  static const Color lightBg = Color(0xFFFAFAFC);
-  static const Color darkBg = Color(0xFF0F1016);
+  static const Color primaryColor = Color(0xFFE1306C);
+  static const Color accentTint = Color(0xFF0095F6);
+  static const Color lightBg = Color(0xFFFFFFFF);
+  static const Color darkBg = Color(0xFF000000);
 
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
@@ -66,28 +66,28 @@ class AppTheme {
       seedColor: primaryColor,
       primary: primaryColor,
       secondary: accentTint,
-      surface: const Color(0xFF181A24),
+      surface: const Color(0xFF121212),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF181A24),
+      backgroundColor: Color(0xFF000000),
       foregroundColor: Colors.white,
       elevation: 0,
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Color(0xFF181A24),
+      backgroundColor: Color(0xFF121212),
       surfaceTintColor: Colors.transparent,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFF181A24),
+      fillColor: const Color(0xFF121212),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF262626)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFF262626)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

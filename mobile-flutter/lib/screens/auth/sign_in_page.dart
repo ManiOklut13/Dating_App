@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/app_data_service.dart';
+import '../../services/app_state_provider.dart';
+import '../../services/auth_service.dart';
 
-class SignInPage extends StatefulWidget {
+class SignInPage extends ConsumerStatefulWidget {
   const SignInPage({super.key});
 
   @override
-  State<SignInPage> createState() => _SignInPageState();
+  ConsumerState<SignInPage> createState() => _SignInPageState();
 }
 
-class _SignInPageState extends State<SignInPage> {
+class _SignInPageState extends ConsumerState<SignInPage> {
   final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isEmailMode = true;
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  String? _errorMsg;
 
   bool get _canSignIn =>
       _identifierController.text.trim().isNotEmpty &&
@@ -98,14 +105,23 @@ class _SignInPageState extends State<SignInPage> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    final identifier = resetCtrl.text.trim();
                     Navigator.pop(ctx);
+                    if (identifier.isEmpty) return;
+                    final ok = await AuthService.instance.forgotPassword(
+                      type: _isEmailMode ? 'email' : 'phone',
+                      identifier: identifier,
+                    );
+                    if (!mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Password reset instructions sent to ${resetCtrl.text.trim().isEmpty ? "your account" : resetCtrl.text.trim()}',
+                          ok
+                              ? 'Password reset instructions sent to $identifier'
+                              : 'Could not send reset link. Please verify the address.',
                         ),
-                        backgroundColor: Colors.green,
+                        backgroundColor: ok ? Colors.green : Colors.redAccent,
                       ),
                     );
                   },
@@ -311,6 +327,13 @@ class _SignInPageState extends State<SignInPage> {
                       ],
                     ),
                   ),
+                  if (_errorMsg != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _errorMsg!,
+                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                    ),
+                  ],
                   const SizedBox(height: 28),
 
                   // Sign In Submit Button
@@ -327,17 +350,21 @@ class _SignInPageState extends State<SignInPage> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      onPressed: _canSignIn
-                          ? () {
-                              Navigator.pushNamedAndRemoveUntil(
-                                  context, '/home', (route) => false);
-                            }
-                          : null,
-                      child: const Text(
-                        'Sign In',
-                        style:
-                            TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                      ),
+                      onPressed: (_canSignIn && !_isLoading) ? _submitSignIn : null,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Sign In',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold),
+                            ),
                     ),
                   ),
                 ],
@@ -347,6 +374,52 @@ class _SignInPageState extends State<SignInPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _submitSignIn() async {
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
+
+    String identifier = _identifierController.text.trim();
+    if (!_isEmailMode && !identifier.contains('@')) {
+      try {
+        final cleanDigits = identifier.replaceAll(RegExp(r'[^0-9]'), '');
+        final rec = await Supabase.instance.client
+            .from('app_users')
+            .select('email')
+            .or('phone_number.eq.$cleanDigits,full_phone_number.eq.$identifier')
+            .maybeSingle();
+        if (rec != null && rec['email'] != null) {
+          identifier = rec['email'].toString();
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    final nav = Navigator.of(context);
+    final result = await AuthService.instance.signIn(
+      email: identifier,
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+    if (result.success) {
+      await AppDataService.instance.hydrateAllFromBackend();
+      if (!mounted) return;
+      ref.read(appStateProvider.notifier).setAuthenticated(true);
+      setState(() => _isLoading = false);
+      nav.pushNamedAndRemoveUntil('/home', (route) => false);
+      return;
+    }
+
+    setState(() {
+      _isLoading = false;
+      _errorMsg = result.message.isNotEmpty
+          ? result.message
+          : 'Invalid credentials. Please try again.';
+    });
   }
 
   Widget _toggleTab(String label, bool active, VoidCallback onTap) {

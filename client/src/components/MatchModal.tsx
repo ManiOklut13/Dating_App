@@ -55,16 +55,24 @@ export const MatchModal: React.FC<MatchModalProps> = ({
 
         {/* Dual Avatars with Heart Connector */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '20px', marginBottom: '32px', position: 'relative' }}>
-          <div style={{ width: '90px', height: '90px', borderRadius: '50%', padding: '3px', background: 'var(--gradient-flame)', boxShadow: 'var(--shadow-glow)' }}>
-            <img src="/aditya.jpg" alt="You" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+          <div style={{ width: '90px', height: '90px', borderRadius: '50%', padding: '3px', background: 'var(--gradient-flame)' }}>
+            <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: '#1c1c1e', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: '24px' }}>
+              You
+            </div>
           </div>
 
-          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'var(--gradient-flame)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 20px #ff2d55', zIndex: 10 }}>
+          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: 'var(--gradient-flame)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}>
             <Heart size={22} fill="#ffffff" color="#ffffff" />
           </div>
 
-          <div style={{ width: '90px', height: '90px', borderRadius: '50%', padding: '3px', background: 'var(--gradient-cyan)', boxShadow: '0 0 20px rgba(0, 229, 255, 0.4)' }}>
-            <img src={matchedProfile.photo_urls[0] || '/ananya.jpg'} alt={matchedProfile.nickname} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+          <div style={{ width: '90px', height: '90px', borderRadius: '50%', padding: '3px', background: 'var(--gradient-cyan)' }}>
+            {matchedProfile.photo_urls[0] ? (
+              <img src={matchedProfile.photo_urls[0]} alt={matchedProfile.nickname} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+            ) : (
+              <div style={{ width: '100%', height: '100%', borderRadius: '50%', background: '#1c1c1e', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: '24px' }}>
+                {(matchedProfile.nickname || '?').charAt(0).toUpperCase()}
+              </div>
+            )}
           </div>
         </div>
 

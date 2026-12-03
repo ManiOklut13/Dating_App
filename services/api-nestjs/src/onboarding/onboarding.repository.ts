@@ -267,14 +267,18 @@ export class PostgresOnboardingRepository implements IOnboardingRepository {
             user_id, first_name, nickname, date_of_birth, gender,
             sexual_orientations, looking_for, languages, interests,
             bio, profession, education, city, country_code, avatar_object_key,
+            min_age, max_age, max_distance_km,
+            who_can_message, push_notifications_enabled,
             is_verified, verification_status, is_voice_verified, liveness_verified,
             profile_progress, updated_at
           ) VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9,
             $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19,
-            $20, now()
+            $16, $17, $18,
+            $19, $20,
+            $21, $22, $23, $24,
+            $25, now()
           )
           ON CONFLICT (user_id) DO UPDATE SET
             first_name = COALESCE($2, user_profiles.first_name),
@@ -291,18 +295,23 @@ export class PostgresOnboardingRepository implements IOnboardingRepository {
             city = COALESCE($13, user_profiles.city),
             country_code = COALESCE($14, user_profiles.country_code),
             avatar_object_key = COALESCE($15, user_profiles.avatar_object_key),
-            is_verified = COALESCE($16, user_profiles.is_verified),
-            verification_status = COALESCE($17, user_profiles.verification_status),
-            is_voice_verified = COALESCE($18, user_profiles.is_voice_verified),
-            liveness_verified = COALESCE($19, user_profiles.liveness_verified),
-            profile_progress = COALESCE($20, user_profiles.profile_progress),
+            min_age = COALESCE($16, user_profiles.min_age),
+            max_age = COALESCE($17, user_profiles.max_age),
+            max_distance_km = COALESCE($18, user_profiles.max_distance_km),
+            who_can_message = COALESCE($19, user_profiles.who_can_message),
+            push_notifications_enabled = COALESCE($20, user_profiles.push_notifications_enabled),
+            is_verified = COALESCE($21, user_profiles.is_verified),
+            verification_status = COALESCE($22, user_profiles.verification_status),
+            is_voice_verified = COALESCE($23, user_profiles.is_voice_verified),
+            liveness_verified = COALESCE($24, user_profiles.liveness_verified),
+            profile_progress = COALESCE($25, user_profiles.profile_progress),
             updated_at = now()
           RETURNING *;
         `;
         const res = await this.dbService.query(query, [
           userId,
           merged.first_name || null,
-          merged.nickname || 'User',
+          merged.nickname || merged.first_name || 'Member',
           merged.date_of_birth || null,
           merged.gender || null,
           merged.sexual_orientations || [],
@@ -315,6 +324,11 @@ export class PostgresOnboardingRepository implements IOnboardingRepository {
           merged.city || null,
           merged.country_code || null,
           merged.avatar_object_key || null,
+          merged.min_age ?? 18,
+          merged.max_age ?? 50,
+          merged.max_distance_km ?? 50,
+          merged.who_can_message || 'everyone',
+          merged.push_notifications_enabled ?? true,
           merged.is_verified ?? false,
           merged.verification_status || 'not_started',
           merged.is_voice_verified ?? false,
@@ -350,7 +364,8 @@ export class PostgresOnboardingRepository implements IOnboardingRepository {
       try {
         const query = `
           UPDATE app_users 
-          SET updated_at = now()
+          SET onboarding_completed = true,
+              updated_at = now()
           WHERE id = $1
           RETURNING *;
         `;

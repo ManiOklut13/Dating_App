@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/chat_profile_models.dart';
+import '../../services/api_client.dart';
 import '../../services/app_data_service.dart';
 import '../../services/chat_list_provider.dart';
 import '../../services/theme_service.dart';
@@ -19,45 +20,43 @@ import 'plan_date_screen.dart';
 class _C {
   _C._();
 
-  static const Color bg           = Color(0xFF0C080E);
-  static const Color card         = Color(0xFF14101A);
-  static const Color field        = Color(0xFF14101A);
-  static const Color rowDivider   = Color(0xFF1F1825);
-  static const Color cardBorder   = Color(0x22FFFFFF);
-  static const Color pink         = Color(0xFFFF2D55);
-  static const Color pinkSoft     = Color(0xFFFF6B8B);
-  static const Color verifiedBlue = Color(0xFF4DA3FF);
+  static const Color bg           = Color(0xFF000000);
+  static const Color card         = Color(0xFF121212);
+  static const Color field        = Color(0xFF1C1C1E);
+  static const Color rowDivider   = Color(0xFF262626);
+  static const Color cardBorder   = Color(0xFF262626);
+  static const Color pink         = Color(0xFFE1306C);
+  static const Color pinkSoft     = Color(0xFFE1306C);
+  static const Color verifiedBlue = Color(0xFF0095F6);
   static const Color online       = Color(0xFF22C55E);
-  static const Color muted        = Color(0xFF6E6480);
+  static const Color muted        = Color(0xFF8E8E8E);
 
   static const LinearGradient pill = LinearGradient(
-    colors: [Color(0xFFFF4D7E), Color(0xFFE0264F)],
+    colors: [Color(0xFFE1306C), Color(0xFFC13584)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  /// Soft magenta/violet wash used behind the chat list.
   static const LinearGradient pageGlow = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0x26FF4D7E), Color(0x000C080E), Color(0x1FA855F7)],
-    stops: [0, 0.45, 1],
+    colors: [Color(0xFF000000), Color(0xFF000000)],
   );
 
   static const LinearGradient ring = LinearGradient(
-    colors: [Color(0xFFFF2D55), Color(0xFFA855F7)],
+    colors: [Color(0xFFFCAF45), Color(0xFFE1306C), Color(0xFF833AB4)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient matchPill = LinearGradient(
-    colors: [Color(0xFFFF2D55), Color(0xFF9B51E0)],
+    colors: [Color(0xFFE1306C), Color(0xFFC13584)],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );
 
   static const LinearGradient savePill = LinearGradient(
-    colors: [Color(0xFFFF2D55), Color(0xFFE040A0)],
+    colors: [Color(0xFFE1306C), Color(0xFFC13584)],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );
@@ -67,6 +66,7 @@ class _C {
 // Request model
 // ─────────────────────────────────────────────────────────────────────────────
 class _Req {
+  final String requestId;
   final String name;
   final String? asset;
   final String matchPct;
@@ -77,6 +77,7 @@ class _Req {
   final String subTab; // received | sent | date
 
   const _Req({
+    this.requestId = '',
     required this.name,
     this.asset,
     required this.matchPct,
@@ -87,33 +88,6 @@ class _Req {
     this.subTab = 'received',
   });
 }
-
-const _kRequests = <_Req>[
-  _Req(name: 'Priya Malhotra', asset: 'assets/images/ananya.jpg',
-      matchPct: '97%', location: 'Juhu, Mumbai', time: '10m ago',
-      quote: '"Hey! Loved your taste in indie records. Would love to grab a Subko coffee sometime! 🎵 ✨"'),
-  _Req(name: 'Alia Varma', asset: 'assets/images/riya.jpg',
-      matchPct: '94%', location: 'Koramangala, Bengaluru', time: '1h ago',
-      quote: '"Hey! That photo from your Himalayan trek looked magical. Did you ride there on an Enfield? 🏍"'),
-  _Req(name: 'Divya Sen', asset: 'assets/images/riya.jpg',
-      matchPct: '91%', location: 'Greater Kailash, Delhi', time: '3h ago',
-      quote: '"Subko Bandra is literally my second home whenever I am in Mumbai! We should definitely connect :)"'),
-  _Req(name: 'Ishaan Gujral', asset: 'assets/images/rohit.jpg',
-      matchPct: '96%', location: 'Versova, Mumbai', time: '5h ago',
-      quote: '"Hey! High vibe score match on world cinema & literature. Are you attending the upcoming film fest?"'),
-  _Req(name: 'Kabir Singh', asset: 'assets/images/rohit.jpg',
-      matchPct: '88%', location: 'Powai, Mumbai', time: '1d ago',
-      quote: '"Your startup post was insightful! Would love to connect."',
-      subTab: 'sent', isVerified: false),
-  _Req(name: 'Sana Iyer', asset: 'assets/images/ananya.jpg',
-      matchPct: '85%', location: 'Koregaon Park, Pune', time: '2d ago',
-      quote: '"Loved your film photography. Which camera do you use?"',
-      subTab: 'sent'),
-  _Req(name: 'Riya Chopra', asset: 'assets/images/riya.jpg',
-      matchPct: '90%', location: 'Bandra, Mumbai', time: '3d ago',
-      quote: '"Your vinyl record collection is amazing!"',
-      subTab: 'sent'),
-];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ChatTabScreen
@@ -134,12 +108,62 @@ class _ChatTabScreenState extends ConsumerState<ChatTabScreen> {
   String _reqFilter   = 'received'; // received | sent | date
   String _activeTab   = 'messages'; // messages | requests
 
-  late List<_Req> _mutableReqs;
+  final List<_Req> _mutableReqs = [];
 
   @override
   void initState() {
     super.initState();
-    _mutableReqs = List<_Req>.from(_kRequests);
+    _loadRequests();
+    AppDataService.instance.fetchConversations();
+  }
+
+  Future<void> _loadRequests() async {
+    try {
+      final results = await Future.wait([
+        ApiClient.instance.getIncomingChatRequests().catchError((_) => <String, dynamic>{}),
+        ApiClient.instance.getOutgoingChatRequests().catchError((_) => <String, dynamic>{}),
+      ]);
+      final incoming = results[0]['incoming_requests'];
+      final outgoing = results[1]['outgoing_requests'];
+      final loaded = <_Req>[];
+      if (incoming is List) {
+        for (final item in incoming.whereType<Map>()) {
+          loaded.add(_Req(
+            requestId: (item['request_id'] ?? '').toString(),
+            name: (item['name'] ?? 'Member').toString(),
+            asset: item['avatar']?.toString(),
+            matchPct: 'New',
+            location: (item['city'] ?? '').toString(),
+            time: 'Recent',
+            quote: (item['message'] ?? 'Sent you a message request').toString(),
+            isVerified: item['is_verified'] == true,
+            subTab: 'received',
+          ));
+        }
+      }
+      if (outgoing is List) {
+        for (final item in outgoing.whereType<Map>()) {
+          loaded.add(_Req(
+            requestId: (item['request_id'] ?? '').toString(),
+            name: (item['name'] ?? 'Member').toString(),
+            asset: item['avatar']?.toString(),
+            matchPct: 'Sent',
+            location: (item['city'] ?? '').toString(),
+            time: 'Pending',
+            quote: (item['message'] ?? 'Message request sent').toString(),
+            isVerified: item['is_verified'] == true,
+            subTab: 'sent',
+          ));
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _mutableReqs
+            ..clear()
+            ..addAll(loaded);
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -787,10 +811,14 @@ class _ChatTabScreenState extends ConsumerState<ChatTabScreen> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         CircleAvatar(
-          radius: 26, backgroundColor: const Color(0xFF2A2036),
-          backgroundImage: req.asset != null ? AssetImage(req.asset!) : null,
-          child: req.asset == null
-              ? Text(req.name.substring(0, 1),
+          radius: 26, backgroundColor: const Color(0xFF262626),
+          backgroundImage: req.asset != null && req.asset!.isNotEmpty
+              ? (req.asset!.startsWith('http')
+                  ? NetworkImage(req.asset!) as ImageProvider
+                  : AssetImage(req.asset!))
+              : null,
+          child: (req.asset == null || req.asset!.isEmpty)
+              ? Text(req.name.isNotEmpty ? req.name.substring(0, 1).toUpperCase() : '?',
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
               : null,
         ),
@@ -837,9 +865,14 @@ class _ChatTabScreenState extends ConsumerState<ChatTabScreen> {
       Row(children: [
         Expanded(
           child: GestureDetector(
-            onTap: () {
-              setState(() => _mutableReqs.removeWhere((r) => r.name == req.name));
-              _snack('Request declined');
+            onTap: () async {
+              setState(() => _mutableReqs.removeWhere((r) => r.requestId == req.requestId && r.name == req.name));
+              if (req.requestId.isNotEmpty) {
+                try {
+                  await ApiClient.instance.actionOnChatRequest(requestId: req.requestId, action: 'decline');
+                } catch (_) {}
+              }
+              if (mounted) _snack('Request declined');
             },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -857,9 +890,15 @@ class _ChatTabScreenState extends ConsumerState<ChatTabScreen> {
         const SizedBox(width: 10),
         Expanded(
           child: GestureDetector(
-            onTap: () {
-              setState(() => _mutableReqs.removeWhere((r) => r.name == req.name));
-              _snack('Connected with ${req.name}! 🎉');
+            onTap: () async {
+              setState(() => _mutableReqs.removeWhere((r) => r.requestId == req.requestId && r.name == req.name));
+              if (req.requestId.isNotEmpty) {
+                try {
+                  await ApiClient.instance.actionOnChatRequest(requestId: req.requestId, action: 'accept');
+                  await AppDataService.instance.fetchConversations();
+                } catch (_) {}
+              }
+              if (mounted) _snack('Connected with ${req.name}!');
             },
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12),

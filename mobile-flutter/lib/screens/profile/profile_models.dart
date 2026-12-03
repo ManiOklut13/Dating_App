@@ -40,25 +40,20 @@ class ProfileDetails {
   });
 
   static const ProfileDetails defaults = ProfileDetails(
-    area: 'Jubilee Hills',
-    distanceKm: 3.2,
-    languages: ['English', 'Hindi', 'Telugu'],
+    area: '',
+    distanceKm: 0,
+    languages: ['English'],
     lookingFor: 'Dating',
-    interestedIn: 'Women',
-    minAge: 21,
-    maxAge: 30,
-    maxDistanceKm: 25,
-    activities: [
-      'Listen to music',
-      'Watch movies',
-      'Coffee walks',
-      'Art galleries',
-    ],
+    interestedIn: 'Everyone',
+    minAge: 18,
+    maxAge: 35,
+    maxDistanceKm: 50,
+    activities: [],
     photoLimit: 6,
-    nickname: 'Alex',
-    dateOfBirth: '06/15/1999',
-    gender: 'Man',
-    sexualOrientation: 'Straight',
+    nickname: '',
+    dateOfBirth: '',
+    gender: '',
+    sexualOrientation: '',
   );
 
   ProfileDetails copyWith({
@@ -149,45 +144,45 @@ const List<String> kActivityOptions = [
   'Cooking together',
 ];
 
-/// Accent colours used across the profile cards (screenshot palette).
+/// Accent colours used across profile cards (Instagram-style production palette).
 class ProfilePalette {
   ProfilePalette._();
 
-  static const Color pink = Color(0xFFFF2D6F);
-  static const Color magenta = Color(0xFFE5326F);
-  static const Color purple = Color(0xFF9B5CF6);
-  static const Color cyan = Color(0xFF33E1F2);
-  static const Color green = Color(0xFF23D18B);
-  static const Color gold = Color(0xFFFFC542);
-  static const Color blue = Color(0xFF4FA8FF);
-  static const Color danger = Color(0xFFFF4D6D);
+  static const Color pink = Color(0xFFE1306C);
+  static const Color magenta = Color(0xFFC13584);
+  static const Color purple = Color(0xFF833AB4);
+  static const Color cyan = Color(0xFF0095F6);
+  static const Color green = Color(0xFF22C55E);
+  static const Color gold = Color(0xFFFCAF45);
+  static const Color blue = Color(0xFF0095F6);
+  static const Color danger = Color(0xFFED4956);
 
   static const LinearGradient banner = LinearGradient(
-    colors: [Color(0xFFF0356F), Color(0xFFA34BEA), Color(0xFF35C8EA)],
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
+    colors: [Color(0xFF1C1C1E), Color(0xFF262626)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
 
   static const LinearGradient primaryButton = LinearGradient(
-    colors: [Color(0xFFF4386C), Color(0xFFE92C61)],
+    colors: [Color(0xFFE1306C), Color(0xFFC13584)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient promptCard = LinearGradient(
-    colors: [Color(0x33A64DFF), Color(0x22F0356F)],
+    colors: [Color(0xFF1C1C1E), Color(0xFF121212)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient progressCard = LinearGradient(
-    colors: [Color(0xFF12202B), Color(0xFF121826)],
+    colors: [Color(0xFF121212), Color(0xFF1C1C1E)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient completedChecklistItem = LinearGradient(
-    colors: [Color(0xFF102A21), Color(0xFF0E2130)],
+    colors: [Color(0xFF121F18), Color(0xFF12181F)],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );

@@ -6,7 +6,7 @@ class MegaCrushCelebration extends StatelessWidget {
 
   const MegaCrushCelebration({
     super.key,
-    this.recipientName = 'Ananya',
+    this.recipientName = 'Match',
     this.onDismiss,
   });
 

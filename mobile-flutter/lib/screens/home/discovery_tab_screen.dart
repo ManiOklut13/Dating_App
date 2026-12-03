@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/profiles_data.dart';
 import '../../widgets/discovery_action_dock.dart';
 import '../../widgets/live_profiles_strip.dart';
 import '../../widgets/match_modal.dart';
@@ -49,56 +48,15 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
   Map<String, dynamic>? _activeFilters;
   final List<DiscoverySwipeHistoryEntry> _swipeHistory = [];
 
-  // Live Active Users Strip at Top of Home Tab (Avatars Only)
-  final List<Map<String, dynamic>> _liveProfiles = const [
-    {
-      'name': 'Kavya',
-      'isLive': true,
-      'avatarIcon': Icons.face_4_rounded,
-      'avatarBgColor': Color(0xFFFFE5EC),
-      'avatarAccentColor': Color(0xFFE94057),
-      'imageUrl': 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=300',
-    },
-    {
-      'name': 'Sneha',
-      'isLive': true,
-      'avatarIcon': Icons.face_3_rounded,
-      'avatarBgColor': Color(0xFFE8F0FE),
-      'avatarAccentColor': Color(0xFF3B82F6),
-      'imageUrl': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=300',
-    },
-    {
-      'name': 'Divya',
-      'isLive': true,
-      'avatarIcon': Icons.face_retouching_natural,
-      'avatarBgColor': Color(0xFFFEF3C7),
-      'avatarAccentColor': Color(0xFFD97706),
-      'imageUrl': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300',
-    },
-    {
-      'name': 'Riya',
-      'isLive': true,
-      'avatarIcon': Icons.face_2_rounded,
-      'avatarBgColor': Color(0xFFDCFCE7),
-      'avatarAccentColor': Color(0xFF16A34A),
-      'imageUrl': 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=300',
-    },
-    {
-      'name': 'Meghana',
-      'isLive': true,
-      'avatarIcon': Icons.face_rounded,
-      'avatarBgColor': Color(0xFFF3E8FF),
-      'avatarAccentColor': Color(0xFF9333EA),
-      'imageUrl': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=300',
-    },
-  ];
+  // Live Active Users Strip loaded dynamically from backend profiles
+  final List<Map<String, dynamic>> _liveProfiles = [];
 
-  // Discovery Stack Profiles (backend deck merged with shared catalog fallback)
+  // Discovery Stack Profiles (backend deck exclusively — zero fake demo cards)
   List<Map<String, dynamic>> _remoteProfiles = [];
+  bool _isLoadingDeck = true;
   bool _pendingSparkSwipe = false;
 
-  List<Map<String, dynamic>> get _allProfiles =>
-      _remoteProfiles.isNotEmpty ? _remoteProfiles : kDiscoveryProfiles;
+  List<Map<String, dynamic>> get _allProfiles => _remoteProfiles;
 
   List<Map<String, dynamic>> get _profiles {
     if (_activeFilters == null) return _allProfiles;
@@ -108,16 +66,16 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     final verifiedOnly = (_activeFilters!['verifiedOnly'] as bool?) ?? false;
 
     final filtered = _allProfiles.where((p) {
-      final age = p['age'] as int;
-      final dist = p['distanceKm'] as int;
-      final verified = p['verified'] as bool;
+      final age = (p['age'] as int?) ?? 24;
+      final dist = (p['distanceKm'] as int?) ?? 5;
+      final verified = (p['verified'] as bool?) ?? false;
       if (age < minAge || age > maxAge) return false;
       if (dist > maxDist) return false;
       if (verifiedOnly && !verified) return false;
       return true;
     }).toList();
 
-    return filtered.isEmpty ? _allProfiles : filtered;
+    return filtered;
   }
 
   @override
@@ -137,12 +95,14 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
       vsync: this,
       duration: const Duration(seconds: 3),
     )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted) {
+        if (status == AnimationStatus.completed && mounted && _profiles.isNotEmpty) {
           final currentProfile = _profiles[_profileIndex % _profiles.length];
           final photos = _photosForProfile(currentProfile);
-          setState(() {
-            _photoIndex = (_photoIndex + 1) % photos.length;
-          });
+          if (photos.isNotEmpty) {
+            setState(() {
+              _photoIndex = (_photoIndex + 1) % photos.length;
+            });
+          }
           _photoStatusCtrl.forward(from: 0.0);
         }
       });
@@ -168,52 +128,66 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
         maxAge: maxAge,
       );
       final rawDeck = resp['deck'];
-      if (rawDeck is List && rawDeck.isNotEmpty) {
-        final mapped = <Map<String, dynamic>>[];
+      final mapped = <Map<String, dynamic>>[];
+      if (rawDeck is List) {
         for (int i = 0; i < rawDeck.length; i++) {
           final item = rawDeck[i];
           if (item is! Map) continue;
           final m = Map<String, dynamic>.from(item);
-          final fallback = kDiscoveryProfiles[i % kDiscoveryProfiles.length];
-          final name = (m['nickname'] ?? fallback['name']).toString();
-          final photosRaw = m['photos'];
-          final List<String> imageUrls = photosRaw is List && photosRaw.isNotEmpty
+          final name = (m['first_name'] ?? m['nickname'] ?? 'Member').toString();
+          final photosRaw = m['photo_urls'] ?? m['photos'];
+          final List<String> imageUrls = photosRaw is List
               ? photosRaw
                   .map((p) => p is Map
                       ? (p['photo_uri'] ?? '').toString()
                       : p.toString())
                   .where((u) => u.isNotEmpty)
                   .toList()
-              : (fallback['imageUrls'] as List<dynamic>).cast<String>();
+              : <String>[];
+          final avatarKey = (m['avatar_object_key'] ?? '').toString();
+          if (imageUrls.isEmpty && avatarKey.startsWith('http')) {
+            imageUrls.add(avatarKey);
+          }
           mapped.add({
-            ...fallback,
-            'id': (m['user_id'] ?? m['id'] ?? fallback['id'] ?? 'cand-$i')
-                .toString(),
+            'id': (m['user_id'] ?? m['id'] ?? '').toString(),
             'user_id': (m['user_id'] ?? m['id'] ?? '').toString(),
             'name': name,
-            'age': int.tryParse((m['age'] ?? '').toString()) ??
-                (fallback['age'] as int),
-            'city': (m['city'] ?? fallback['city']).toString(),
-            'bio': (m['bio'] ?? fallback['bio']).toString(),
-            'job': (m['profession'] ?? m['job'] ?? fallback['job']).toString(),
-            'verified': m['is_verified'] == true || fallback['verified'] == true,
+            'age': int.tryParse((m['age'] ?? '').toString()) ?? 24,
+            'city': (m['city'] ?? '').toString(),
+            'bio': (m['bio'] ?? '').toString(),
+            'job': (m['profession'] ?? m['job'] ?? '').toString(),
+            'verified': m['is_verified'] == true,
             'distanceKm':
-                double.tryParse((m['distance_km'] ?? '').toString())?.round() ??
-                    (fallback['distanceKm'] as int),
-            'imageUrl': imageUrls.isNotEmpty
-                ? imageUrls.first
-                : fallback['imageUrl'],
+                double.tryParse((m['distance_km'] ?? '').toString())?.round() ?? 0,
+            'imageUrl': imageUrls.isNotEmpty ? imageUrls.first : '',
             'imageUrls': imageUrls,
-          });
-        }
-        if (mounted && mapped.isNotEmpty) {
-          setState(() {
-            _remoteProfiles = [...mapped, ...kDiscoveryProfiles];
+            'interests': (m['interests'] is List)
+                ? (m['interests'] as List).map((e) => e.toString()).toList()
+                : <String>[],
           });
         }
       }
+      if (mounted) {
+        setState(() {
+          _remoteProfiles = mapped;
+          _liveProfiles
+            ..clear()
+            ..addAll(mapped.take(8).map((p) => {
+                  'user_id': p['user_id'],
+                  'name': p['name'],
+                  'isLive': true,
+                  'avatarIcon': Icons.person_rounded,
+                  'avatarBgColor': const Color(0xFF1C1C1E),
+                  'avatarAccentColor': const Color(0xFFE1306C),
+                  'imageUrl': p['imageUrl'],
+                }));
+          _isLoadingDeck = false;
+        });
+      }
     } catch (_) {
-      // Fallback gracefully to local kDiscoveryProfiles
+      if (mounted) {
+        setState(() => _isLoadingDeck = false);
+      }
     }
   }
 
@@ -797,19 +771,18 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Soft animated ambient backdrop so background is never black or blank
-          const _SmoothAnimatedBackground(),
+          Container(color: theme.scaffoldBackgroundColor),
 
           // Single-screen layout: Live Profiles + Discovery Heading + Card + 5-Button Dock
           SafeArea(
             top: false,
             child: Column(
               children: [
-                // 1. AVAILABLE LIVE PROFILES (Heading + Audio/Video Call Toggle)
-                LiveProfilesStrip(
-                  liveProfiles: _liveProfiles,
-                  onStartCall: _startLiveCall,
-                ),
+                if (_liveProfiles.isNotEmpty)
+                  LiveProfilesStrip(
+                    liveProfiles: _liveProfiles,
+                    onStartCall: _startLiveCall,
+                  ),
 
                 // 2. DISCOVERY HEADING + FILTERS BUTTON
                 Padding(
@@ -856,11 +829,71 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
                   ),
                 ),
 
-                // 3. VERTICAL REELS-SCROLLABLE DISCOVERY PROFILE CARDS (with next card rising behind)
+                // 3. VERTICAL REELS-SCROLLABLE DISCOVERY PROFILE CARDS
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                    child: Stack(
+                    child: profiles.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 68,
+                                    height: 68,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: theme.brightness == Brightness.dark
+                                            ? const Color(0xFF262626)
+                                            : const Color(0xFFDBDBDB),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      _isLoadingDeck
+                                          ? Icons.hourglass_top_rounded
+                                          : Icons.explore_outlined,
+                                      size: 32,
+                                      color: primary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    _isLoadingDeck
+                                        ? 'Loading nearby profiles...'
+                                        : 'No nearby profiles yet',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.brightness == Brightness.dark
+                                          ? Colors.white
+                                          : const Color(0xFF262626),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Real members matching your preferences will appear here as they join.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: theme.brightness == Brightness.dark
+                                          ? const Color(0xFF8E8E8E)
+                                          : const Color(0xFF737373),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  OutlinedButton.icon(
+                                    onPressed: _loadBackendDeck,
+                                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                                    label: const Text('Refresh Deck'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : Stack(
                       fit: StackFit.expand,
                       children: [
                         // BACKGROUND NEXT PROFILE: Slowly rises, scales in, and fades up as top card moves

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth_service.dart';
+import '../../services/onboarding_draft.dart';
 import 'phone_entry_page.dart';
 
 class CreatePasswordScreen extends StatefulWidget {
@@ -79,16 +82,60 @@ class _CreatePasswordScreenState extends State<CreatePasswordScreen> {
 
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _isLoading = true);
+      final password = _passwordController.text;
+      final email = widget.verifiedEmail.trim().isNotEmpty
+          ? widget.verifiedEmail.trim()
+          : OnboardingDraft.instance.email.trim();
+      OnboardingDraft.instance.email = email;
+      OnboardingDraft.instance.password = password;
 
       try {
-        await Future.delayed(const Duration(milliseconds: 800));
+        final currentSession = Supabase.instance.client.auth.currentSession;
+        if (currentSession != null) {
+          await Supabase.instance.client.auth.updateUser(
+            UserAttributes(password: password),
+          );
+        } else if (email.isNotEmpty) {
+          final signUpRes = await AuthService.instance.signUp(
+            email: email,
+            password: password,
+          );
+          if (!signUpRes.success) {
+            // Account may already exist (e.g. created by email OTP): try signing in
+            final signInRes = await AuthService.instance.signIn(
+              email: email,
+              password: password,
+            );
+            if (!signInRes.success && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    signUpRes.message.isNotEmpty
+                        ? signUpRes.message
+                        : signInRes.message,
+                  ),
+                  backgroundColor: Colors.orangeAccent,
+                ),
+              );
+            }
+          } else if (signUpRes.requiresEmailConfirmation && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Account created! Verify the email sent to $email to activate full sign-in.',
+                ),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+        }
         if (!mounted) return;
 
         if (Navigator.canPop(context)) {
           Navigator.pushNamed(
             context,
             '/enter-mobile-number',
-            arguments: {'email': widget.verifiedEmail},
+            arguments: {'email': email},
           );
         } else {
           Navigator.push(

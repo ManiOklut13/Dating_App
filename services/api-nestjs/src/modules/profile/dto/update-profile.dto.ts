@@ -17,6 +17,18 @@ import {
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateProfileDto {
+  @ApiPropertyOptional({ example: 'Aarav' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  first_name?: string;
+
+  @ApiPropertyOptional({ example: 'Aarav' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  nickname?: string;
+
   @ApiPropertyOptional({ example: 'Building cool things & exploring Mumbai ☕' })
   @IsOptional()
   @IsString()

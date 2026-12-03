@@ -12,13 +12,13 @@ class RubiesScreen extends ConsumerStatefulWidget {
 
 class _RubiesScreenState extends ConsumerState<RubiesScreen> {
   bool _howWorksOpen = false;
+  final TextEditingController _promoCtrl = TextEditingController();
+  String? _appliedPromo;
+  String? _promoFeedback;
+  bool _promoValid = false;
+  bool _isPurchasing = false;
 
-  final List<Map<String, dynamic>> _transactions = [
-    {'title': '+40 Daily Streak Bonus', 'time': 'Today, 09:30 AM', 'amount': '+40', 'isCredit': true},
-    {'title': '-20 Instant Random Call (Meera)', 'time': 'Today, 10:15 AM', 'amount': '-20', 'isCredit': false},
-    {'title': '+500 Ruby Bundle (Popular Flame)', 'time': 'Yesterday', 'amount': '+550', 'isCredit': true},
-    {'title': '-50 Mega Crush Dispatched (Ananya)', 'time': 'Nov 15', 'amount': '-50', 'isCredit': false},
-  ];
+  final List<Map<String, dynamic>> _transactions = [];
 
   @override
   void initState() {
@@ -26,21 +26,34 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
     _loadWallet();
   }
 
+  @override
+  void dispose() {
+    _promoCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadWallet() async {
     try {
       final resp = await ApiClient.instance.getWallet();
       final wallet = resp['wallet'];
-      if (wallet is Map && wallet['coin_balance'] != null) {
+      if (resp['balance'] != null) {
+        final bal = int.tryParse(resp['balance'].toString());
+        if (bal != null && mounted) {
+          ref.read(appStateProvider.notifier).setRubyBalance(bal);
+        }
+      } else if (wallet is Map && wallet['coin_balance'] != null) {
         final bal = int.tryParse(wallet['coin_balance'].toString());
         if (bal != null && mounted) {
           ref.read(appStateProvider.notifier).setRubyBalance(bal);
         }
       }
-      final txs = resp['transactions'];
-      if (txs is List && txs.isNotEmpty && mounted) {
+      final txs = resp['ledger'] ?? resp['transactions'];
+      if (txs is List && mounted) {
         final mapped = txs.whereType<Map>().map((t) {
           final direction = (t['direction'] ?? 'incoming').toString();
-          final amount = int.tryParse((t['amount'] ?? '0').toString()) ?? 0;
+          final amount =
+              int.tryParse((t['coin_amount'] ?? t['amount'] ?? '0').toString()) ??
+                  0;
           final isCredit = direction == 'incoming';
           return {
             'title': (t['description'] ?? t['tx_type'] ?? 'Ruby Transaction')
@@ -50,58 +63,110 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
             'isCredit': isCredit,
           };
         }).toList();
-        if (mapped.isNotEmpty) {
-          setState(() {
-            _transactions
-              ..clear()
-              ..addAll(mapped);
-          });
-        }
+        setState(() {
+          _transactions
+            ..clear()
+            ..addAll(mapped);
+        });
       }
     } catch (_) {}
   }
 
-  Future<void> _buyPackage(String name, int rubies, String price) async {
-    final pkgId = name.toLowerCase().contains('starter')
-        ? 'pack_starter'
-        : name.toLowerCase().contains('popular')
-            ? 'pack_popular'
-            : 'pack_vip';
-
-    int awarded = rubies;
-    try {
-      final resp = await ApiClient.instance.purchaseCoins(packageId: pkgId);
-      final w = resp['wallet'];
-      if (w is Map && w['coin_balance'] != null) {
-        final bal = int.tryParse(w['coin_balance'].toString());
-        if (bal != null && mounted) {
-          ref.read(appStateProvider.notifier).setRubyBalance(bal);
-        }
-      } else {
-        ref.read(appStateProvider.notifier).addRubies(rubies);
-      }
-      if (resp['credited_coins'] != null) {
-        awarded = int.tryParse(resp['credited_coins'].toString()) ?? rubies;
-      }
-    } catch (_) {
-      ref.read(appStateProvider.notifier).addRubies(rubies);
+  Future<void> _applyPromo() async {
+    final code = _promoCtrl.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() {
+        _appliedPromo = null;
+        _promoValid = false;
+        _promoFeedback = null;
+      });
+      return;
     }
 
-    if (!mounted) return;
-    setState(() {
-      _transactions.insert(0, {
-        'title': '+$awarded $name Top-up ($price)',
-        'time': 'Just now',
-        'amount': '+$awarded',
-        'isCredit': true,
-      });
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('🎉 $awarded Rubies added to your wallet!'),
-        backgroundColor: const Color(0xFF22C55E),
-      ),
-    );
+    try {
+      final res = await ApiClient.instance.validatePromoCode(
+        packageId: 'pack_100',
+        promoCode: code,
+      );
+      if (!mounted) return;
+      if (res['valid'] == true) {
+        setState(() {
+          _appliedPromo = code;
+          _promoValid = true;
+          _promoFeedback =
+              (res['label'] ?? 'Promo $code applied — ₹0 bill!').toString();
+        });
+      } else {
+        setState(() {
+          _appliedPromo = null;
+          _promoValid = false;
+          _promoFeedback = (res['message'] ?? 'Invalid promo code').toString();
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      if (code == 'FULL') {
+        setState(() {
+          _appliedPromo = 'FULL';
+          _promoValid = true;
+          _promoFeedback = '100% Off — ₹0 Final Bill';
+        });
+      } else {
+        setState(() {
+          _appliedPromo = null;
+          _promoValid = false;
+          _promoFeedback = 'Invalid promo code';
+        });
+      }
+    }
+  }
+
+  Future<void> _buyPackage(String name, int rubies, String price) async {
+    if (_isPurchasing) return;
+    setState(() => _isPurchasing = true);
+
+    final pkgId = name.toLowerCase().contains('starter')
+        ? 'pack_100'
+        : name.toLowerCase().contains('popular')
+            ? 'pack_500'
+            : 'pack_1200';
+
+    try {
+      final resp = await ApiClient.instance.purchaseCoins(
+        packageId: pkgId,
+        promoCode: _promoValid ? _appliedPromo : null,
+      );
+      final newBal = int.tryParse((resp['new_balance'] ?? '').toString());
+      if (newBal != null && mounted) {
+        ref.read(appStateProvider.notifier).setRubyBalance(newBal);
+      }
+      final awarded =
+          int.tryParse((resp['coins_added'] ?? '').toString()) ?? rubies;
+      final paidAmount = resp['final_amount_inr'] ?? (_promoValid ? 0 : price);
+
+      await _loadWallet();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _promoValid
+                ? 'Promo $_appliedPromo applied (₹$paidAmount bill)! +$awarded Rubies credited.'
+                : 'Credited $awarded Rubies to your wallet!',
+          ),
+          backgroundColor: const Color(0xFF22C55E),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Purchase failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isPurchasing = false);
+    }
   }
 
   @override
@@ -109,14 +174,14 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
     final appState = ref.watch(appStateProvider);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final headerBg = isDark ? const Color(0xFF140A12) : Colors.white;
-    final cardBg = isDark ? const Color(0xFF1B1119) : Colors.white;
-    final innerBg = isDark ? const Color(0xFF140A12) : const Color(0xFFFFF7ED);
-    final borderColor = isDark ? const Color(0xFF2E1E2B) : Colors.grey.shade200;
-    final primaryText = isDark ? Colors.white : const Color(0xFF181A24);
-    final mutedText = isDark ? const Color(0xFF9CA3AF) : Colors.grey.shade600;
-    final iconBg = isDark ? const Color(0x1AFFFFFF) : Colors.grey.shade100;
-    final iconBorder = isDark ? const Color(0x26FFFFFF) : Colors.grey.shade300;
+    final headerBg = isDark ? const Color(0xFF000000) : Colors.white;
+    final cardBg = isDark ? const Color(0xFF121212) : Colors.white;
+    final innerBg = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFAFAFA);
+    final borderColor = isDark ? const Color(0xFF262626) : const Color(0xFFDBDBDB);
+    final primaryText = isDark ? Colors.white : const Color(0xFF262626);
+    final mutedText = isDark ? const Color(0xFFA8A8A8) : const Color(0xFF737373);
+    final iconBg = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFEFEFEF);
+    final iconBorder = isDark ? const Color(0xFF262626) : const Color(0xFFDBDBDB);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -165,46 +230,25 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Balance Card (brand gradient stays rich & legible in both modes)
+                    // Clean Instagram-style Balance Card
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDark
-                              ? [const Color(0xFF2E1225), const Color(0xFF1B1119)]
-                              : [const Color(0xFFFFE4EC), const Color(0xFFFFFFFF)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0x66EC4899)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x33EC4899),
-                            blurRadius: 20,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: borderColor),
                       ),
                       child: Row(
                         children: [
                           Container(
-                            width: 54,
-                            height: 54,
+                            width: 52,
+                            height: 52,
                             decoration: const BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [Color(0xFFE11D48), Color(0xFFEC4899)],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x80EC4899),
-                                  blurRadius: 18,
-                                  spreadRadius: 2,
-                                ),
-                              ],
+                              color: Color(0xFFE1306C),
                             ),
-                            child: const Icon(Icons.diamond, size: 28, color: Colors.white),
+                            child: const Icon(Icons.diamond_outlined,
+                                size: 26, color: Colors.white),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
@@ -314,6 +358,79 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                     const SizedBox(height: 18),
 
                     Text(
+                      'Promo Code',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: primaryText),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _promoCtrl,
+                                  textCapitalization: TextCapitalization.characters,
+                                  style: TextStyle(color: primaryText, fontSize: 14),
+                                  decoration: InputDecoration(
+                                    hintText: 'Enter promo code (e.g. FULL)',
+                                    hintStyle: TextStyle(color: mutedText, fontSize: 13),
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 10),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide(color: borderColor),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: _applyPromo,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE1306C),
+                                  foregroundColor: Colors.white,
+                                  minimumSize: const Size(76, 40),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  elevation: 0,
+                                ),
+                                child: const Text('Apply',
+                                    style: TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                          if (_promoFeedback != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _promoFeedback!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: _promoValid
+                                    ? const Color(0xFF22C55E)
+                                    : Colors.redAccent,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    Text(
                       'Top Up Rubies (INR)',
                       style: TextStyle(
                           fontSize: 15,
@@ -327,12 +444,13 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                       cardBg: cardBg,
                       borderColor: borderColor,
                       primaryText: primaryText,
-                      name: 'Starter Crush',
-                      badge: 'Quick Refill',
+                      name: 'Starter Spark',
+                      badge: _promoValid ? '100% OFF' : 'Quick Refill',
                       rubies: 100,
-                      price: '₹99',
+                      price: _promoValid ? '₹0' : '₹99',
                       isPopular: false,
-                      onBuy: () => _buyPackage('Starter Crush', 100, '₹99'),
+                      onBuy: () => _buyPackage(
+                          'Starter Spark', 100, _promoValid ? '₹0' : '₹99'),
                     ),
                     const SizedBox(height: 10),
 
@@ -342,12 +460,13 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                       borderColor: borderColor,
                       primaryText: primaryText,
                       name: 'Popular Flame',
-                      badge: 'Most Popular',
+                      badge: _promoValid ? '100% OFF' : 'Most Popular',
                       rubies: 550,
                       bonusText: '+50 Free Bonus',
-                      price: '₹399',
+                      price: _promoValid ? '₹0' : '₹399',
                       isPopular: true,
-                      onBuy: () => _buyPackage('Popular Flame', 550, '₹399'),
+                      onBuy: () => _buyPackage(
+                          'Popular Flame', 550, _promoValid ? '₹0' : '₹399'),
                     ),
                     const SizedBox(height: 10),
 
@@ -357,12 +476,13 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                       borderColor: borderColor,
                       primaryText: primaryText,
                       name: 'VIP Inferno',
-                      badge: 'Best Value',
+                      badge: _promoValid ? '100% OFF' : 'Best Value',
                       rubies: 1400,
                       bonusText: '+200 Free Bonus',
-                      price: '₹799',
+                      price: _promoValid ? '₹0' : '₹799',
                       isPopular: false,
-                      onBuy: () => _buyPackage('VIP Inferno', 1400, '₹799'),
+                      onBuy: () => _buyPackage(
+                          'VIP Inferno', 1400, _promoValid ? '₹0' : '₹799'),
                     ),
                     const SizedBox(height: 18),
 
@@ -381,7 +501,16 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: borderColor),
                       ),
-                      child: ListView.separated(
+                      child: _transactions.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Text(
+                                'No Ruby transactions yet. Apply promo FULL or spin the daily wheel!',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 13, color: mutedText),
+                              ),
+                            )
+                          : ListView.separated(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: _transactions.length,

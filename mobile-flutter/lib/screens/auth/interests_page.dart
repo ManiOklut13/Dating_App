@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/onboarding_draft.dart';
 import '../../services/theme_service.dart';
 import 'face_verification_page.dart';
 
@@ -308,6 +309,13 @@ class _InterestsPageState extends State<InterestsPage> {
                 onPressed: _selectedInterests.length < 3
                     ? null
                     : () {
+                        OnboardingDraft.instance.minAge =
+                            _ageRange.start.round();
+                        OnboardingDraft.instance.maxAge = _ageRange.end.round();
+                        OnboardingDraft.instance.maxDistanceKm =
+                            _radiusKm.round();
+                        OnboardingDraft.instance.interests =
+                            _selectedInterests.toList();
                         Navigator.push(
                           context,
                           MaterialPageRoute(

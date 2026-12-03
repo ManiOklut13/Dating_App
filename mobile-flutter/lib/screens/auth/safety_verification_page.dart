@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../main.dart';
+import '../../services/app_state_provider.dart';
+import '../../services/onboarding_draft.dart';
 
-class SafetyVerificationPage extends StatefulWidget {
+class SafetyVerificationPage extends ConsumerStatefulWidget {
   const SafetyVerificationPage({super.key});
 
   @override
-  State<SafetyVerificationPage> createState() => _SafetyVerificationPageState();
+  ConsumerState<SafetyVerificationPage> createState() =>
+      _SafetyVerificationPageState();
 }
 
-class _SafetyVerificationPageState extends State<SafetyVerificationPage> {
+class _SafetyVerificationPageState
+    extends ConsumerState<SafetyVerificationPage> {
   final ImagePicker _picker = ImagePicker();
 
   bool _isFaceVerified = false;
@@ -20,7 +25,7 @@ class _SafetyVerificationPageState extends State<SafetyVerificationPage> {
   bool _contactsSynced = false;
   String _whoCanMessageMe = 'Matches Only';
 
-  // Opens Real Front Camera for Live Face Check (Demo verification response)
+  // Opens Real Front Camera for Live Face Check
   Future<void> _runLiveFaceCheck() async {
     try {
       final XFile? liveSelfie = await _picker.pickImage(
@@ -30,6 +35,7 @@ class _SafetyVerificationPageState extends State<SafetyVerificationPage> {
 
       if (liveSelfie != null && mounted) {
         setState(() => _isFaceVerified = true);
+        OnboardingDraft.instance.isFaceVerified = true;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Live face detected! Original profile verified.'),
@@ -37,14 +43,12 @@ class _SafetyVerificationPageState extends State<SafetyVerificationPage> {
           ),
         );
       }
-    } catch (e) {
-      // In case camera permission is restricted or running on unsupported browser preview
+    } catch (_) {
       if (mounted) {
-        setState(() => _isFaceVerified = true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Demo check: Live face verified successfully!'),
-            backgroundColor: Colors.green,
+            content: Text('Camera permission is required for live face verification.'),
+            backgroundColor: Colors.redAccent,
           ),
         );
       }
@@ -237,13 +241,23 @@ class _SafetyVerificationPageState extends State<SafetyVerificationPage> {
                       borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: (_isFaceVerified && _isVoiceVerified)
-                    ? () {
+                    ? () async {
+                        final draft = OnboardingDraft.instance;
+                        draft.isFaceVerified = _isFaceVerified;
+                        draft.isVoiceVerified = _isVoiceVerified;
+                        draft.pushNotificationsEnabled = _pushNotificationsEnabled;
+                        draft.contactsSynced = _contactsSynced;
+                        draft.whoCanMessage = _whoCanMessageMe == 'Everyone'
+                            ? 'everyone'
+                            : (_whoCanMessageMe == 'Matches Only' ? 'matches' : 'matches');
+                        final nav = Navigator.of(context);
+                        await draft.submitToBackend();
+                        if (!mounted) return;
+                        ref.read(appStateProvider.notifier).setAuthenticated(true);
                         try {
-                          Navigator.pushNamedAndRemoveUntil(
-                              context, '/home', (route) => false);
+                          nav.pushNamedAndRemoveUntil('/home', (route) => false);
                         } catch (_) {
-                          Navigator.pushAndRemoveUntil(
-                            context,
+                          nav.pushAndRemoveUntil(
                             MaterialPageRoute(builder: (_) => const MainShellScreen()),
                             (route) => false,
                           );

@@ -108,13 +108,19 @@ export class AuthService {
     authUid: string;
     email?: string;
     phone?: string;
+    firstName?: string;
+    lastName?: string;
+    nickname?: string;
     googleSsoId?: string;
     appleSsoId?: string;
     passwordHash?: string;
     isVerified?: boolean;
-  }): Promise<{ id: string; email: string; phone?: string }> {
-    const { authUid, email, phone, googleSsoId, appleSsoId, passwordHash, isVerified } = params;
-    const finalEmail = email || `${authUid}@auth.younme.app`;
+  }): Promise<{ id: string; email: string; phone?: string; first_name?: string; nickname?: string }> {
+    const { authUid, email, phone, firstName, lastName, nickname, googleSsoId, appleSsoId, passwordHash, isVerified } = params;
+    const finalEmail = (email || `${authUid}@auth.younme.app`).toLowerCase().trim();
+    const resolvedFirstName = (firstName || '').trim() || undefined;
+    const resolvedFullName = [resolvedFirstName, (lastName || '').trim()].filter(Boolean).join(' ').trim() || undefined;
+    const resolvedNickname = (nickname || '').trim() || resolvedFirstName || finalEmail.split('@')[0];
 
     // 1. Try PostgreSQL if connected
     if (this.databaseService?.isConnected) {
@@ -139,13 +145,36 @@ export class AuthService {
              WHERE id = $4`,
             [googleSsoId || null, appleSsoId || null, shouldMarkVerified, user.id],
           );
-          return { id: user.id, email: user.email, phone: user.phone_number };
+
+          if (resolvedFirstName) {
+            await this.databaseService.query(
+              `UPDATE user_profiles
+               SET first_name = COALESCE(NULLIF($2, ''), first_name),
+                   nickname = COALESCE(NULLIF($3, ''), nickname),
+                   updated_at = now()
+               WHERE user_id = $1`,
+              [user.id, resolvedFullName || resolvedFirstName, resolvedNickname],
+            );
+          }
+
+          const profRes = await this.databaseService.query(
+            'SELECT first_name, nickname FROM user_profiles WHERE user_id = $1 LIMIT 1',
+            [user.id],
+          );
+          const existingProf = profRes.rows[0];
+          return {
+            id: user.id,
+            email: user.email,
+            phone: user.phone_number,
+            first_name: existingProf?.first_name || resolvedFirstName,
+            nickname: existingProf?.nickname || resolvedNickname,
+          };
         }
 
         // Provision new user
         const newUserId = crypto.randomUUID();
         const phoneCode = '+91';
-        const cleanPhone = phone ? phone.replace(/^\+91/, '') : `99${Math.floor(10000000 + Math.random() * 90000000)}`;
+        const cleanPhone = phone ? phone.replace(/^\+91/, '').replace(/\s+/g, '') : `99${Math.floor(10000000 + Math.random() * 90000000)}`;
         const referralCode = `YN${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
         await this.databaseService.query(
@@ -170,40 +199,52 @@ export class AuthService {
           ],
         );
 
-        const nickname = finalEmail.split('@')[0];
         await this.databaseService.query(
-          `INSERT INTO user_profiles (user_id, nickname, profile_progress)
-           VALUES ($1, $2, 10)
+          `INSERT INTO user_profiles (user_id, first_name, nickname, profile_progress)
+           VALUES ($1, $2, $3, $4)
            ON CONFLICT (user_id) DO NOTHING`,
-          [newUserId, nickname],
+          [newUserId, resolvedFullName || resolvedFirstName || null, resolvedNickname, resolvedFirstName ? 20 : 10],
         );
 
         await this.databaseService.query(
           `INSERT INTO user_wallets (user_id, coin_balance)
-           VALUES ($1, 100)
+           VALUES ($1, 0)
            ON CONFLICT (user_id) DO NOTHING`,
           [newUserId],
         );
 
-        return { id: newUserId, email: finalEmail, phone: `${phoneCode}${cleanPhone}` };
+        return {
+          id: newUserId,
+          email: finalEmail,
+          phone: `${phoneCode}${cleanPhone}`,
+          first_name: resolvedFullName || resolvedFirstName,
+          nickname: resolvedNickname,
+        };
       } catch (err: any) {
         this.logger.error(`PostgreSQL user provisioning failed: ${err.message}`);
       }
     }
 
     // 2. In-Memory fallback store
-    for (const [id, u] of db.users.entries()) {
+    for (const [, u] of db.users.entries()) {
       if (u.authentication_uid === authUid || u.email === finalEmail) {
         if (googleSsoId) u.google_sso_id = googleSsoId;
         if (appleSsoId) u.apple_sso_id = appleSsoId;
         if (isVerified === true) u.email_verified = true;
-        return { id: u.id, email: u.email, phone: u.phone_number };
+        const p = db.profiles.get(u.id);
+        return {
+          id: u.id,
+          email: u.email,
+          phone: u.phone_number,
+          first_name: p?.first_name || resolvedFullName || resolvedFirstName,
+          nickname: p?.nickname || resolvedNickname,
+        };
       }
     }
 
     const fallbackId = authUid.includes('-') && authUid.length === 36 ? authUid : crypto.randomUUID();
     const phoneCode = '+91';
-    const cleanPhone = phone ? phone.replace(/^\+91/, '') : '9820099999';
+    const cleanPhone = phone ? phone.replace(/^\+91/, '') : '';
     const now = new Date().toISOString();
 
     db.users.set(fallbackId, {
@@ -213,7 +254,7 @@ export class AuthService {
       email_verified: isVerified === true,
       phone_country_code: phoneCode,
       phone_number: cleanPhone,
-      full_phone_number: `${phoneCode}${cleanPhone}`,
+      full_phone_number: cleanPhone ? `${phoneCode}${cleanPhone}` : '',
       phone_verified: !!phone,
       google_sso_id: googleSsoId,
       apple_sso_id: appleSsoId,
@@ -226,7 +267,8 @@ export class AuthService {
 
     db.profiles.set(fallbackId, {
       user_id: fallbackId,
-      nickname: finalEmail.split('@')[0],
+      first_name: resolvedFullName || resolvedFirstName || '',
+      nickname: resolvedNickname || '',
       sexual_orientations: [],
       looking_for: [],
       languages: ['English'],
@@ -298,7 +340,10 @@ export class AuthService {
    * Supabase initiates the confirmation email. Tokens are NOT returned until email is confirmed.
    */
   async signUp(dto: SignUpDto): Promise<SignInResponseDto> {
-    const { email, password, phone, firstName, lastName } = dto;
+    const { email, password, phone } = dto;
+    const firstName = dto.firstName || dto.first_name;
+    const lastName = dto.lastName || dto.last_name;
+    const nickname = dto.nickname;
     const cleanEmail = email.toLowerCase().trim();
 
     if (this.databaseService?.isConnected) {
@@ -355,6 +400,9 @@ export class AuthService {
         authUid: supabaseUser.id,
         email: supabaseUser.email || cleanEmail,
         phone: supabaseUser.phone || phone,
+        firstName,
+        lastName,
+        nickname,
         passwordHash: this.hashPassword(password),
         isVerified: isConfirmed,
       });
@@ -370,6 +418,8 @@ export class AuthService {
             id: provisioned.id,
             email: provisioned.email,
             phone: provisioned.phone,
+            first_name: provisioned.first_name,
+            nickname: provisioned.nickname,
           },
         };
       }
@@ -383,6 +433,8 @@ export class AuthService {
           id: provisioned.id,
           email: provisioned.email,
           phone: provisioned.phone,
+          first_name: provisioned.first_name,
+          nickname: provisioned.nickname,
         },
         session: (res.data as any).session,
       };
@@ -491,10 +543,13 @@ export class AuthService {
         throw new UnauthorizedException('Authentication session could not be established. Please verify your email.');
       }
 
+      const meta = (data.user.user_metadata || {}) as Record<string, any>;
+      const metaFirstName = meta.first_name || meta.firstName || (typeof meta.full_name === 'string' ? meta.full_name.trim().split(/\s+/)[0] : undefined);
       const provisioned = await this.ensureUserProvisioned({
         authUid: data.user.id,
         email: data.user.email,
         phone: data.user.phone,
+        firstName: metaFirstName,
         isVerified: true,
       });
 
@@ -506,6 +561,8 @@ export class AuthService {
           id: provisioned.id,
           email: provisioned.email,
           phone: provisioned.phone,
+          first_name: provisioned.first_name,
+          nickname: provisioned.nickname,
         },
         session: data.session,
       };
@@ -1052,8 +1109,8 @@ export class AuthService {
             account_status: dbUser.account_status || 'active',
           },
           profile: {
-            nickname: dbProfile.nickname || 'User',
-            first_name: dbProfile.first_name,
+            nickname: dbProfile.nickname || dbProfile.first_name || (user.user_metadata as any)?.first_name || (user.email ? user.email.split('@')[0] : ''),
+            first_name: dbProfile.first_name || dbProfile.nickname || (user.user_metadata as any)?.first_name || (user.user_metadata as any)?.full_name,
             date_of_birth: dbProfile.date_of_birth,
             gender: dbProfile.gender,
             sexual_orientations: dbProfile.sexual_orientations || [],

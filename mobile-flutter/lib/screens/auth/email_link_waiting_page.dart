@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/auth_service.dart';
+import '../../services/onboarding_draft.dart';
 import 'create_password_screen.dart';
 
 class EmailLinkWaitingPage extends StatefulWidget {
@@ -35,15 +38,26 @@ class _EmailLinkWaitingPageState extends State<EmailLinkWaitingPage> {
   }
 
   void _listenForEmailLinkRedirect() {
-    // When using Supabase Auth or app_links deep linking (`younme://auth-callback`):
-    // _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-    //   if (data.event == AuthChangeEvent.signedIn && mounted) {
-    //     _onEmailLinkClicked();
-    //   }
-    // });
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+      if ((data.event == AuthChangeEvent.signedIn || data.session != null) && mounted) {
+        _onEmailLinkClicked();
+      }
+    });
+  }
+
+  Future<void> _resendConfirmation() async {
+    _startCooldown();
+    try {
+      await AuthService.instance.sendOtp(type: 'email', identifier: widget.email);
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Verification email resent to ${widget.email}')),
+    );
   }
 
   void _onEmailLinkClicked() {
+    OnboardingDraft.instance.email = widget.email;
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -194,7 +208,7 @@ class _EmailLinkWaitingPageState extends State<EmailLinkWaitingPage> {
                   Center(
                     child: _resendCooldown == 0
                         ? TextButton(
-                            onPressed: _startCooldown,
+                            onPressed: _resendConfirmation,
                             child: const Text(
                               'Resend Confirmation Email',
                               style: TextStyle(

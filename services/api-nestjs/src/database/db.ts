@@ -345,7 +345,7 @@ class DatabaseStore {
   public blocksReports: UserBlockReport[] = [];
 
   constructor() {
-    this.seedDefaults();
+    // Production mode: start empty with zero pre-seeded demo users or chats.
   }
 
   private makeId(): string {
@@ -854,7 +854,7 @@ class DatabaseStore {
           bio: prof.bio || '',
           city: prof.city || 'Mumbai',
           distance_km: dist,
-          photo_urls: photoUrls.length > 0 ? photoUrls : ['/ananya.jpg'],
+          photo_urls: photoUrls,
           is_verified: prof.is_verified,
           profile_progress: prof.profile_progress,
           avatar_object_key: prof.avatar_object_key,

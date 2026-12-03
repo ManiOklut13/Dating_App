@@ -82,6 +82,8 @@ export class ProfileService {
 
         const merged = {
           ...existing,
+          first_name: dto.first_name !== undefined ? dto.first_name : existing.first_name,
+          nickname: dto.nickname !== undefined ? dto.nickname : (dto.first_name !== undefined ? dto.first_name : existing.nickname),
           bio: dto.bio !== undefined ? dto.bio : existing.bio,
           profession: jobOrProfession !== undefined ? jobOrProfession : existing.profession,
           education: dto.education !== undefined ? dto.education : existing.education,
@@ -109,28 +111,30 @@ export class ProfileService {
 
         const updateQuery = `
           UPDATE user_profiles
-          SET bio = $2,
-              profession = $3,
-              education = $4,
-              city = $5,
-              country_code = $6,
-              interests = $7,
-              languages = $8,
-              looking_for = $9,
-              sexual_orientations = $10,
-              min_age = $11,
-              max_age = $12,
-              max_distance_km = $13,
-              profile_visibility = $14,
-              who_can_message = $15,
-              who_can_message_request = $16,
-              show_online_status = $17,
-              read_receipts_status = $18,
-              app_language = $19,
-              app_theme = $20,
-              push_notifications_enabled = $21,
-              email_notifications_enabled = $22,
-              profile_progress = $23,
+          SET first_name = $2,
+              nickname = $3,
+              bio = $4,
+              profession = $5,
+              education = $6,
+              city = $7,
+              country_code = $8,
+              interests = $9,
+              languages = $10,
+              looking_for = $11,
+              sexual_orientations = $12,
+              min_age = $13,
+              max_age = $14,
+              max_distance_km = $15,
+              profile_visibility = $16,
+              who_can_message = $17,
+              who_can_message_request = $18,
+              show_online_status = $19,
+              read_receipts_status = $20,
+              app_language = $21,
+              app_theme = $22,
+              push_notifications_enabled = $23,
+              email_notifications_enabled = $24,
+              profile_progress = $25,
               updated_at = now()
           WHERE user_id = $1
           RETURNING *;
@@ -138,6 +142,8 @@ export class ProfileService {
 
         const updateRes = await this.databaseService.query(updateQuery, [
           userId,
+          merged.first_name || null,
+          merged.nickname || merged.first_name || 'Member',
           merged.bio || null,
           merged.profession || null,
           merged.education || null,
@@ -220,6 +226,9 @@ export class ProfileService {
       db.profiles.set(userId, p);
     }
 
+    if (dto.first_name !== undefined) p.first_name = dto.first_name;
+    if (dto.nickname !== undefined) p.nickname = dto.nickname;
+    else if (dto.first_name !== undefined) p.nickname = dto.first_name;
     if (dto.bio !== undefined) p.bio = dto.bio;
     if (dto.profession !== undefined || dto.job !== undefined) p.profession = dto.profession || dto.job;
     if (dto.education !== undefined) p.education = dto.education;
@@ -272,7 +281,7 @@ export class ProfileService {
       if (this.supabaseService.hasClient) {
         try {
           const uploadResult = await this.supabaseService.uploadPhoto(
-            'user-photos',
+            'photos',
             storageKey,
             file.buffer,
             file.mimetype || 'image/jpeg',

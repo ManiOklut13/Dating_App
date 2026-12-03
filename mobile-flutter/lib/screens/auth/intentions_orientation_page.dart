@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/onboarding_draft.dart';
 import '../../services/theme_service.dart';
 import 'interests_page.dart';
 
@@ -282,6 +283,10 @@ class _IntentionsOrientationPageState extends State<IntentionsOrientationPage> {
             ElevatedButton(
               onPressed: ready
                   ? () {
+                      OnboardingDraft.instance.lookingFor =
+                          _selectedGoals.toList();
+                      OnboardingDraft.instance.sexualOrientations =
+                          _selectedOrientations.toList();
                       Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const InterestsPage()),

@@ -16,48 +16,7 @@ interface NotificationsPageProps {
   onOpenChat?: (convId: string) => void;
 }
 
-const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'n1',
-    kind: 'streak',
-    title: '🔥 Daily Connection Streak Active',
-    desc: 'You are on a 4-day streak with 1.4x Ruby multiplier! Check in tomorrow to keep the flame burning.',
-    time: '10m ago',
-    unread: true,
-  },
-  {
-    id: 'n2',
-    kind: 'like',
-    title: '❤️ Secret Admirer',
-    desc: 'Someone with 96% Vibe Match liked your profile in Connect. Unlock the stack to reveal them.',
-    time: '25m ago',
-    unread: true,
-  },
-  {
-    id: 'n3',
-    kind: 'date',
-    title: '☕ Upcoming Specialty Coffee Date',
-    desc: 'Your date with Ananya at Subko Coffee Roasters is confirmed for this Saturday at 5:00 PM.',
-    time: '1h ago',
-    unread: false,
-  },
-  {
-    id: 'n4',
-    kind: 'prompt',
-    title: '🎙️ New Audio Prompt',
-    desc: 'Ananya uploaded a new voice prompt in Bandra: "My favorite late-night vinyl record".',
-    time: '3h ago',
-    unread: false,
-  },
-  {
-    id: 'n5',
-    kind: 'rubies',
-    title: '💎 500 Rubies Credited',
-    desc: 'Your Ruby bundle was credited successfully. Use them for Instant Video Calls and Mega Crushes.',
-    time: 'Yesterday',
-    unread: false,
-  },
-];
+const INITIAL_NOTIFICATIONS: AppNotification[] = [];
 
 export const NotificationsPage: React.FC<NotificationsPageProps> = ({ onBack, onOpenStore }) => {
   const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS);

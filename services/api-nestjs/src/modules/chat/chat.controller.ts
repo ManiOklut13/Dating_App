@@ -31,7 +31,7 @@ export class ChatController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('user_id') userId?: string,
   ) {
-    const effectiveUserId = userId || user?.id || user?.uid;
+    const effectiveUserId = user?.id || user?.uid || userId;
     return this.chatService.getMatches(effectiveUserId);
   }
 
@@ -40,7 +40,7 @@ export class ChatController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('user_id') userId?: string,
   ) {
-    const effectiveUserId = userId || user?.id || user?.uid;
+    const effectiveUserId = user?.id || user?.uid || userId;
     return this.chatService.getLikesYou(effectiveUserId);
   }
 
@@ -55,7 +55,7 @@ export class ChatController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: SendMessageDto,
   ) {
-    const effectiveSenderId = body.sender_id || user?.id || user?.uid;
+    const effectiveSenderId = user?.id || user?.uid || body.sender_id;
     return this.chatService.sendMessage({
       ...body,
       sender_id: effectiveSenderId,
@@ -69,7 +69,7 @@ export class ChatController {
     @CurrentUser() user: AuthenticatedUser,
     @Query('user_id') userId?: string,
   ) {
-    const effectiveUserId = userId || user?.id || user?.uid;
+    const effectiveUserId = user?.id || user?.uid || userId;
     return this.chatService.getConversations(effectiveUserId);
   }
 
@@ -96,11 +96,12 @@ export class ChatController {
     @Param('conversationId') conversationId: string,
     @Body() body: SendMessageDto,
   ) {
-    const effectiveSenderId = body.sender_id || user?.id || user?.uid;
+    const effectiveSenderId = user?.id || user?.uid || body.sender_id;
     return this.chatService.sendConversationMessage(
       conversationId,
       {
         ...body,
+        room_id: body.room_id || conversationId,
         sender_id: effectiveSenderId,
       },
     );
