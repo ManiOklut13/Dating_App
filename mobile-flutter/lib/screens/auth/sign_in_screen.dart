@@ -398,7 +398,12 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       if (_errorMessage.toLowerCase().contains('timeout') ||
                           _errorMessage.toLowerCase().contains('connection') ||
-                          _errorMessage.toLowerCase().contains('network'))
+                          _errorMessage.toLowerCase().contains('network') ||
+                          _errorMessage.toLowerCase().contains('server url') ||
+                          _errorMessage.toLowerCase().contains('unreachable') ||
+                          _errorMessage.contains('408') ||
+                          _errorMessage.contains('502') ||
+                          _errorMessage.contains('503'))
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: GestureDetector(

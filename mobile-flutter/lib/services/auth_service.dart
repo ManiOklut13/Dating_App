@@ -310,6 +310,17 @@ class AuthService {
   }
 
   String? _extractErrorMessage(DioException e) {
+    final code = e.response?.statusCode;
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.connectionError ||
+        code == 408 ||
+        code == 502 ||
+        code == 503 ||
+        code == 504) {
+      return 'Unable to reach backend server (${code ?? 'timeout'}). Check your internet or tap Change Server URL.';
+    }
     if (e.response?.data != null && e.response!.data is Map) {
       final map = e.response!.data as Map;
       if (map['message'] != null) {
