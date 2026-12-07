@@ -54,14 +54,16 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
 
   List<Map<String, dynamic>> get _filteredCallUsers {
     final results = _allCallUsers.where((user) {
-      final age = user['age'] as int;
-      final dist = user['distanceKm'] as int;
-      final gender = user['gender'] as String;
-      final lang = user['language'] as String;
-      final callMode = user['callType'] as String;
-      final isVerified = user['verified'] as bool;
-      final isOnline = user['isOnline'] as bool;
-      final userInterests = (user['interests'] as List<String>).toSet();
+      final age = int.tryParse((user['age'] ?? '24').toString()) ?? 24;
+      final dist = int.tryParse((user['distanceKm'] ?? '5').toString()) ?? 5;
+      final gender = (user['gender'] ?? 'Everyone').toString();
+      final lang = (user['language'] ?? 'English').toString();
+      final callMode = (user['callType'] ?? 'Both').toString();
+      final isVerified = user['verified'] == true;
+      final isOnline = user['isOnline'] == true;
+      final userInterests = (user['interests'] is List)
+          ? (user['interests'] as List).map((e) => e.toString()).toSet()
+          : <String>{};
 
       if (age < _ageRange.start.round() || age > _ageRange.end.round()) {
         return false;
@@ -90,25 +92,27 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
     results.sort((a, b) {
       switch (_activeFilter) {
         case 'Nearby':
-          return (a['distanceKm'] as int).compareTo(b['distanceKm'] as int);
+          final ad = int.tryParse((a['distanceKm'] ?? '5').toString()) ?? 5;
+          final bd = int.tryParse((b['distanceKm'] ?? '5').toString()) ?? 5;
+          return ad.compareTo(bd);
         case '• Online':
-          final aOnline = (a['isOnline'] as bool) ? 0 : 1;
-          final bOnline = (b['isOnline'] as bool) ? 0 : 1;
+          final aOnline = (a['isOnline'] == true) ? 0 : 1;
+          final bOnline = (b['isOnline'] == true) ? 0 : 1;
           return aOnline.compareTo(bOnline);
         case 'Interests':
-          final aOverlap = (a['interests'] as List<String>)
-              .toSet()
-              .intersection(_myInterests)
-              .length;
-          final bOverlap = (b['interests'] as List<String>)
-              .toSet()
-              .intersection(_myInterests)
-              .length;
+          final aList = (a['interests'] is List)
+              ? (a['interests'] as List).map((e) => e.toString()).toSet()
+              : <String>{};
+          final bList = (b['interests'] is List)
+              ? (b['interests'] as List).map((e) => e.toString()).toSet()
+              : <String>{};
+          final aOverlap = aList.intersection(_myInterests).length;
+          final bOverlap = bList.intersection(_myInterests).length;
           return bOverlap.compareTo(aOverlap);
         case 'Recommended':
         default:
-          final aRec = (a['isRecommended'] as bool) ? 0 : 1;
-          final bRec = (b['isRecommended'] as bool) ? 0 : 1;
+          final aRec = (a['isRecommended'] == true) ? 0 : 1;
+          final bRec = (b['isRecommended'] == true) ? 0 : 1;
           return aRec.compareTo(bRec);
       }
     });
@@ -635,12 +639,14 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
     final filteredUsers = _filteredCallUsers;
     final bobbingProfiles = filteredUsers.take(4).map((u) {
       return RandomCallAvatarProfile(
-        id: u['id'] as String,
-        name: u['name'] as String,
-        sticker: u['sticker'] as String,
-        language: u['language'] as String,
-        avatar: u['avatar'] as String,
-        ringColor: u['ringColor'] as Color,
+        id: (u['id'] ?? '').toString(),
+        name: (u['name'] ?? 'Member').toString(),
+        sticker: (u['sticker'] ?? '✨').toString(),
+        language: (u['language'] ?? 'English').toString(),
+        avatar: (u['avatar'] ?? '').toString(),
+        ringColor: (u['ringColor'] is Color)
+            ? u['ringColor'] as Color
+            : const Color(0xFFE1306C),
       );
     }).toList();
 
@@ -747,8 +753,8 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
                     return;
                   }
                   final target = filteredUsers.first;
-                  _startCall(target['name'] as String,
-                      target['avatar'] as String, false);
+                  _startCall((target['name'] ?? 'Member').toString(),
+                      (target['avatar'] ?? '').toString(), false);
                 },
                 child: Container(
                   height: 48,
@@ -791,8 +797,8 @@ class _ConnectTabScreenState extends State<ConnectTabScreen>
                     return;
                   }
                   final target = filteredUsers.first;
-                  _startCall(target['name'] as String,
-                      target['avatar'] as String, true);
+                  _startCall((target['name'] ?? 'Member').toString(),
+                      (target['avatar'] ?? '').toString(), true);
                 },
                 child: Container(
                   height: 48,

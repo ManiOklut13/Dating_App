@@ -148,17 +148,29 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
           if (imageUrls.isEmpty && avatarKey.startsWith('http')) {
             imageUrls.add(avatarKey);
           }
+          final distKm =
+              double.tryParse((m['distance_km'] ?? '').toString())?.round() ?? 0;
+          final cityStr = (m['city'] ?? '').toString();
+          final jobStr = (m['profession'] ?? m['job'] ?? '').toString();
+          final roleParts = [jobStr, cityStr].where((s) => s.isNotEmpty).toList();
+          final lookingForRaw = m['looking_for'];
+          final goalStr = (lookingForRaw is List && lookingForRaw.isNotEmpty)
+              ? lookingForRaw.first.toString()
+              : 'Open to connecting';
           mapped.add({
             'id': (m['user_id'] ?? m['id'] ?? '').toString(),
+            'userId': (m['user_id'] ?? m['id'] ?? '').toString(),
             'user_id': (m['user_id'] ?? m['id'] ?? '').toString(),
             'name': name,
             'age': int.tryParse((m['age'] ?? '').toString()) ?? 24,
-            'city': (m['city'] ?? '').toString(),
+            'city': cityStr,
             'bio': (m['bio'] ?? '').toString(),
-            'job': (m['profession'] ?? m['job'] ?? '').toString(),
+            'job': jobStr,
+            'role': roleParts.isNotEmpty ? roleParts.join(' • ') : 'Member',
+            'goal': goalStr,
+            'distance': distKm <= 0 ? 'Nearby' : '$distKm km away',
             'verified': m['is_verified'] == true,
-            'distanceKm':
-                double.tryParse((m['distance_km'] ?? '').toString())?.round() ?? 0,
+            'distanceKm': distKm,
             'imageUrl': imageUrls.isNotEmpty ? imageUrls.first : '',
             'imageUrls': imageUrls,
             'interests': (m['interests'] is List)
@@ -338,8 +350,8 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
       context,
       MaterialPageRoute(
         builder: (_) => LiveInteractiveCallScreen(
-          userName: liveUser['name'] as String,
-          avatarUrl: liveUser['imageUrl'] as String,
+          userName: (liveUser['name'] ?? 'Member').toString(),
+          avatarUrl: (liveUser['imageUrl'] ?? '').toString(),
           isVideo: isVideo,
         ),
       ),
@@ -403,8 +415,8 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
         showDialog(
           context: context,
           builder: (_) => MatchModal(
-            matchedName: swipedProfile['name'] as String,
-            matchedAvatar: swipedProfile['imageUrl'] as String,
+            matchedName: (swipedProfile['name'] ?? 'Match').toString(),
+            matchedAvatar: (swipedProfile['imageUrl'] ?? '').toString(),
             onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
           ),
         );
@@ -415,8 +427,8 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
         showDialog(
           context: context,
           builder: (_) => MatchModal(
-            matchedName: swipedProfile['name'] as String,
-            matchedAvatar: swipedProfile['imageUrl'] as String,
+            matchedName: (swipedProfile['name'] ?? 'Match').toString(),
+            matchedAvatar: (swipedProfile['imageUrl'] ?? '').toString(),
             onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
           ),
         );
@@ -462,7 +474,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
       context: context,
       barrierDismissible: false,
       builder: (_) =>
-          MegaCrushCelebration(recipientName: profile['name'] as String),
+          MegaCrushCelebration(recipientName: (profile['name'] ?? 'Match').toString()),
     );
 
     Future.delayed(const Duration(milliseconds: 1400), () {

@@ -220,7 +220,7 @@ class _LiveProfilesStripState extends State<LiveProfilesStrip> {
                         )
                       else
                         Text(
-                          liveUser['name'] as String,
+                          (liveUser['name'] ?? 'Member').toString(),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,

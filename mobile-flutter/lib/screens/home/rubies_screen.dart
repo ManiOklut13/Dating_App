@@ -518,7 +518,7 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                             Divider(color: borderColor, height: 1),
                         itemBuilder: (context, i) {
                           final tx = _transactions[i];
-                          final isCredit = tx['isCredit'] as bool;
+                          final isCredit = tx['isCredit'] == true;
                           return ListTile(
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 4),
@@ -540,14 +540,14 @@ class _RubiesScreenState extends ConsumerState<RubiesScreen> {
                               ),
                             ),
                             title: Text(
-                              tx['title'] as String,
+                              (tx['title'] ?? '').toString(),
                               style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
                                   color: primaryText),
                             ),
                             subtitle: Text(
-                              tx['time'] as String,
+                              (tx['time'] ?? '').toString(),
                               style: TextStyle(fontSize: 11, color: mutedText),
                             ),
                             trailing: Text(

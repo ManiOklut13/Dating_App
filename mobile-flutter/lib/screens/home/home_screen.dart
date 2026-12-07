@@ -234,8 +234,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       context,
       MaterialPageRoute(
         builder: (_) => LiveInteractiveCallScreen(
-          userName: liveUser['name'] as String,
-          avatarUrl: liveUser['imageUrl'] as String,
+          userName: (liveUser['name'] ?? 'Member').toString(),
+          avatarUrl: (liveUser['imageUrl'] ?? '').toString(),
           isVideo: isVideo,
         ),
       ),
@@ -285,8 +285,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       showDialog(
         context: context,
         builder: (_) => MatchModal(
-          matchedName: swipedProfile['name'] as String,
-          matchedAvatar: swipedProfile['imageUrl'] as String,
+          matchedName: (swipedProfile['name'] ?? 'Match').toString(),
+          matchedAvatar: (swipedProfile['imageUrl'] ?? '').toString(),
           onStartChat: () => _openMessageRequest(swipedProfile, profileIndex),
         ),
       );
@@ -330,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       context: context,
       barrierDismissible: false,
       builder: (_) =>
-          MegaCrushCelebration(recipientName: profile['name'] as String),
+          MegaCrushCelebration(recipientName: (profile['name'] ?? 'Match').toString()),
     );
 
     Future.delayed(const Duration(milliseconds: 1400), () {

@@ -19,37 +19,39 @@ CandidateCard candidateCardFromDiscoveryMap(
   Map<String, dynamic> profile,
   int index,
 ) {
-  final roleParts = (profile['role'] as String? ?? 'Hyderabad').split('•');
+  final roleParts = (profile['role']?.toString() ?? profile['city']?.toString() ?? 'Hyderabad').split('•');
   final city = roleParts.length > 1
       ? roleParts.last.trim()
       : roleParts.first.trim();
-  final distanceText = profile['distance'] as String? ?? '3 km away';
+  final distanceText = profile['distance']?.toString() ?? '3 km away';
   final parsedDist = double.tryParse(
         RegExp(r'[\d.]+').firstMatch(distanceText)?.group(0) ?? '',
       ) ??
       ((profile['distanceKm'] as num?)?.toDouble() ?? 3.0);
-  final imageUrl = profile['imageUrl'] as String? ?? '';
-  final imageUrls = (profile['imageUrls'] as List<dynamic>?)
-          ?.cast<String>()
+  final imageUrl = profile['imageUrl']?.toString() ?? '';
+  final imageUrls = (profile['imageUrls'] is List)
+      ? (profile['imageUrls'] as List)
+          .map((e) => (e ?? '').toString())
           .where((u) => u.isNotEmpty)
-          .toList() ??
-      const [];
+          .toList()
+      : const <String>[];
   final photoUrls = imageUrls.isNotEmpty
       ? imageUrls
       : <String>[if (imageUrl.isNotEmpty) imageUrl];
 
   return CandidateCard(
-    userId: (profile['userId'] as String?) ?? 'disc_$index',
-    nickname: (profile['name'] as String?) ?? 'Member',
-    age: (profile['age'] as int?) ?? 24,
+    userId: (profile['userId'] ?? profile['user_id'] ?? 'disc_$index').toString(),
+    nickname: (profile['name'] ?? 'Member').toString(),
+    age: int.tryParse((profile['age'] ?? '').toString()) ?? 24,
     city: city,
     distanceKm: parsedDist,
-    bio: (profile['bio'] as String?) ?? '',
+    bio: (profile['bio'] ?? '').toString(),
     photoUrls: photoUrls,
     isVerified: profile['verified'] == true,
-    preference: (profile['goal'] as String?) ?? 'Long-term Partner',
-    sharedInterests:
-        (profile['interests'] as List<dynamic>?)?.cast<String>() ?? const [],
+    preference: (profile['goal'] ?? 'Open to connecting').toString(),
+    sharedInterests: (profile['interests'] is List)
+        ? (profile['interests'] as List).map((e) => (e ?? '').toString()).toList()
+        : const <String>[],
   );
 }
 

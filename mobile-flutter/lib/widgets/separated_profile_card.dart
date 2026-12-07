@@ -32,16 +32,35 @@ class SeparatedProfileCard extends StatelessWidget {
     final likeOpacity = (swipeProgressDx / 110).clamp(0.0, 1.0);
     final passOpacity = (-swipeProgressDx / 110).clamp(0.0, 1.0);
 
-    final photos = (profile['imageUrls'] as List<dynamic>?)
-            ?.cast<String>()
+    final photos = (profile['imageUrls'] is List)
+        ? (profile['imageUrls'] as List)
+            .map((e) => (e ?? '').toString())
             .where((u) => u.isNotEmpty)
-            .toList() ??
-        const [];
+            .toList()
+        : const <String>[];
+    final singleImg = (profile['imageUrl'] ?? '').toString();
     final resolvedPhotos = photos.isNotEmpty
         ? photos
-        : <String>[profile['imageUrl'] as String? ?? ''];
+        : <String>[singleImg];
     final safePhotoIndex = activePhotoIndex % resolvedPhotos.length;
     final activePhotoUrl = resolvedPhotos[safePhotoIndex];
+    final distanceLabel = (profile['distance'] ??
+            (profile['distanceKm'] != null
+                ? '${profile['distanceKm']} km away'
+                : 'Nearby'))
+        .toString();
+    final goalLabel = (profile['goal'] ?? 'Open to connecting').toString();
+    final displayName = (profile['name'] ?? 'Member').toString();
+    final displayAge = profile['age'] ?? 24;
+    final roleLabel =
+        (profile['role'] ?? profile['job'] ?? profile['city'] ?? '').toString();
+    final bioLabel = (profile['bio'] ?? '').toString();
+    final interestsList = (profile['interests'] is List)
+        ? (profile['interests'] as List)
+            .map((e) => (e ?? '').toString())
+            .where((s) => s.isNotEmpty)
+            .toList()
+        : const <String>[];
 
     return Container(
       width: double.infinity,
@@ -64,15 +83,21 @@ class SeparatedProfileCard extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.network(
-            activePhotoUrl,
-            key: ValueKey(activePhotoUrl),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(
-              color: Colors.grey.shade800,
+          if (activePhotoUrl.startsWith('http'))
+            Image.network(
+              activePhotoUrl,
+              key: ValueKey(activePhotoUrl),
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                color: Colors.grey.shade900,
+                child: const Icon(Icons.person, size: 72, color: Colors.white54),
+              ),
+            )
+          else
+            Container(
+              color: Colors.grey.shade900,
               child: const Icon(Icons.person, size: 72, color: Colors.white54),
             ),
-          ),
 
           // Left / right tap zones to cycle through photos like WhatsApp Status
           if (isFrontCard)
@@ -233,7 +258,7 @@ class SeparatedProfileCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    profile['distance'] as String,
+                    distanceLabel,
                     style: const TextStyle(color: Colors.white, fontSize: 11.5),
                   ),
                 ],
@@ -260,7 +285,7 @@ class SeparatedProfileCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    profile['goal'] as String,
+                    goalLabel,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
@@ -273,7 +298,7 @@ class SeparatedProfileCard extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        '${profile['name']}, ${profile['age']}',
+                        '$displayName, $displayAge',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -314,20 +339,22 @@ class SeparatedProfileCard extends StatelessWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  profile['role'] as String,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.85),
-                    fontSize: 11.5,
+                if (roleLabel.isNotEmpty) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    roleLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.85),
+                      fontSize: 11.5,
+                    ),
                   ),
-                ),
-                if (profile['bio'] != null) ...[
+                ],
+                if (bioLabel.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
-                    profile['bio'] as String,
+                    bioLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -337,33 +364,35 @@ class SeparatedProfileCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: (profile['interests'] as List<String>)
-                      .map((tag) => Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.16),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.24),
+                if (interestsList.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: interestsList
+                        .map((tag) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
                               ),
-                            ),
-                            child: Text(
-                              tag,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.24),
+                                ),
                               ),
-                            ),
-                          ))
-                      .toList(),
-                ),
+                              child: Text(
+                                tag,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ],
               ],
             ),
           ),
