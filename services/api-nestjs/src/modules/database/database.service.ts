@@ -11,12 +11,14 @@ import { Pool, PoolConfig } from 'pg';
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
   private connected = false;
+  private hasConfig = false;
   public pool: Pool;
 
   constructor(private readonly configService: ConfigService) {
     const connectionString =
       this.configService.get<string>('DATABASE_URL') ||
       process.env.DATABASE_URL;
+    this.hasConfig = Boolean(connectionString && connectionString.trim().length > 0);
 
     const isLocalhost =
       !connectionString ||
@@ -26,8 +28,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     const poolConfig: PoolConfig = {
       connectionString,
       connectionTimeoutMillis: 10000,
-      idleTimeoutMillis: 30000,
+      idleTimeoutMillis: 20000,
       max: 20,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
       // Supabase managed PostgreSQL requires SSL in production and connection pooling
       ssl: isLocalhost
         ? false
@@ -39,14 +43,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     this.pool = new Pool(poolConfig);
 
     this.pool.on('error', (error) => {
-      this.connected = false;
-      this.logger.error(`Supabase PostgreSQL pool error: ${error.message}`);
+      // Do not permanently poison the pool on idle socket resets; pg.Pool spawns a fresh client on next query.
+      this.logger.warn(`Supabase PostgreSQL idle pool client reset: ${error.message}`);
     });
   }
 
-  /** True only once the initial handshake succeeded; feature services use this to pick the in-memory adapter. */
+  /** True when DATABASE_URL is configured and pool is initialized (auto-recovers after idle TCP resets). */
   get isConnected(): boolean {
-    return this.connected;
+    return this.connected || this.hasConfig;
   }
 
   async onModuleInit() {
@@ -84,11 +88,23 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // Convenient helper method for feature services to run queries
+  // Convenient helper method for feature services to run queries with automatic transient reconnect
   async query(text: string, params?: any[]) {
-    if (!this.connected) {
+    if (!this.hasConfig) {
       throw new Error('Supabase PostgreSQL is not connected');
     }
-    return this.pool.query(text, params);
+    try {
+      const res = await this.pool.query(text, params);
+      this.connected = true;
+      return res;
+    } catch (err: any) {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('econnreset') || msg.includes('terminated') || msg.includes('timeout')) {
+        const retry = await this.pool.query(text, params);
+        this.connected = true;
+        return retry;
+      }
+      throw err;
+    }
   }
 }
