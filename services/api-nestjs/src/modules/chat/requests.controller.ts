@@ -17,13 +17,28 @@ import {
 import { SupabaseAuthGuard } from '../../common/guards/supabase-auth.guard.js';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator.js';
 import { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface.js';
-import { RecordMessageRequestDto } from './dto/record-message-request.dto.js';
+import { RecordMessageRequestDto, SendMessageRequestDto, ActionChatRequestDto } from './dto/record-message-request.dto.js';
 import { ChatService } from './chat.service.js';
 
 @Controller('v1')
 @UseGuards(SupabaseAuthGuard)
 export class RequestsController {
   constructor(private readonly chatService: ChatService) {}
+
+  @Post('chats/requests')
+  @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
+  async sendMessageRequest(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: SendMessageRequestDto,
+  ) {
+    const currentUserId = user?.id || user?.uid || '';
+    return this.chatService.sendMessageRequest(
+      currentUserId,
+      body.target_user_id,
+      body.message,
+      body.message_type || 'text',
+    );
+  }
 
   @Get('chats/requests/incoming')
   async getIncomingRequests(@CurrentUser() user: AuthenticatedUser) {
@@ -40,7 +55,7 @@ export class RequestsController {
   async actionOnRequest(
     @CurrentUser() user: AuthenticatedUser,
     @Param('requestId') requestId: string,
-    @Body() body: RecordMessageRequestDto,
+    @Body() body: ActionChatRequestDto,
   ) {
     const currentUserId = user?.id || user?.uid || '';
     return this.chatService.actionOnRequest(currentUserId, requestId, body.action);

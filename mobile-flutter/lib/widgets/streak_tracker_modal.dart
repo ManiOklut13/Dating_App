@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../screens/home/daily_streak_screen.dart';
 
 class StreakTrackerModal extends StatefulWidget {
@@ -189,12 +189,15 @@ class _StreakTrackerModalState extends State<StreakTrackerModal> {
                           children: [
                             const Icon(Icons.diamond, size: 14, color: Color(0xFFFFD700)),
                             const SizedBox(width: 6),
-                            Text(
-                              'Claim Day ${widget.streakDays} Bonus (+$rewardAmount Rubies)',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                            Flexible(
+                              child: Text(
+                                'Claim Day ${widget.streakDays} Bonus (+$rewardAmount Rubies)',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ],
@@ -225,12 +228,15 @@ class _StreakTrackerModalState extends State<StreakTrackerModal> {
                     children: [
                       Icon(Icons.stars_rounded, size: 16, color: Color(0xFFFECA57)),
                       SizedBox(width: 8),
-                      Text(
-                        'Spin Daily Lucky Wheel 🎰',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFFF8DA1),
+                      Flexible(
+                        child: Text(
+                          'Spin Daily Lucky Wheel 🎰',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFFF8DA1),
+                          ),
                         ),
                       ),
                     ],

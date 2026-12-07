@@ -419,6 +419,17 @@ class ApiClient {
   // ---------------------------------------------------------------------------
   // Chat Requests
   // ---------------------------------------------------------------------------
+  Future<Map<String, dynamic>> sendMessageRequest({
+    required String targetUserId,
+    required String message,
+    String messageType = 'text',
+  }) =>
+      _post('${ApiConfig.baseUrl}/v1/chats/requests', data: {
+        'target_user_id': targetUserId,
+        'message': message,
+        'message_type': messageType,
+      });
+
   Future<Map<String, dynamic>> getIncomingChatRequests() =>
       _get('${ApiConfig.baseUrl}/v1/chats/requests/incoming');
 

@@ -160,13 +160,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   List<String> _photosForProfile(Map<String, dynamic> profile) {
-    final urls = (profile['imageUrls'] as List<dynamic>?)
-            ?.cast<String>()
+    final urls = (profile['imageUrls'] is List)
+        ? (profile['imageUrls'] as List)
+            .map((e) => (e ?? '').toString())
             .where((u) => u.isNotEmpty)
-            .toList() ??
-        const [];
+            .toList()
+        : const <String>[];
     if (urls.isNotEmpty) return urls;
-    final single = profile['imageUrl'] as String? ?? '';
+    final single = (profile['imageUrl'] ?? '').toString();
     return [if (single.isNotEmpty) single];
   }
 
@@ -177,6 +178,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _nextPhoto(Map<String, dynamic> profile) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = (_photoIndex + 1) % photos.length;
     });
@@ -185,6 +187,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _prevPhoto(Map<String, dynamic> profile) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = (_photoIndex - 1 + photos.length) % photos.length;
     });
@@ -193,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _selectPhoto(Map<String, dynamic> profile, int idx) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = idx % photos.length;
     });
@@ -483,8 +487,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final primary = theme.colorScheme.primary;
     final screenSize = MediaQuery.of(context).size;
 
-    final safeIdx = _profileIndex % _profiles.length;
-    final currentProfile = _profiles[safeIdx];
+    final safeIdx = _profiles.isEmpty ? 0 : _profileIndex % _profiles.length;
+    final currentProfile =
+        _profiles.isEmpty ? const <String, dynamic>{} : _profiles[safeIdx];
 
     return Scaffold(
       // Prevents any black background flash during transitions

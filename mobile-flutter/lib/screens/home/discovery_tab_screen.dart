@@ -212,13 +212,14 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
   }
 
   List<String> _photosForProfile(Map<String, dynamic> profile) {
-    final urls = (profile['imageUrls'] as List<dynamic>?)
-            ?.cast<String>()
+    final urls = (profile['imageUrls'] is List)
+        ? (profile['imageUrls'] as List)
+            .map((e) => (e ?? '').toString())
             .where((u) => u.isNotEmpty)
-            .toList() ??
-        const [];
+            .toList()
+        : const <String>[];
     if (urls.isNotEmpty) return urls;
-    final single = profile['imageUrl'] as String? ?? '';
+    final single = (profile['imageUrl'] ?? '').toString();
     return [if (single.isNotEmpty) single];
   }
 
@@ -229,6 +230,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
 
   void _nextPhoto(Map<String, dynamic> profile) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = (_photoIndex + 1) % photos.length;
     });
@@ -237,6 +239,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
 
   void _prevPhoto(Map<String, dynamic> profile) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = (_photoIndex - 1 + photos.length) % photos.length;
     });
@@ -245,6 +248,7 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
 
   void _selectPhoto(Map<String, dynamic> profile, int idx) {
     final photos = _photosForProfile(profile);
+    if (photos.isEmpty) return;
     setState(() {
       _photoIndex = idx % photos.length;
     });
@@ -631,8 +635,9 @@ class _DiscoveryTabScreenState extends ConsumerState<DiscoveryTabScreen>
     final screenSize = MediaQuery.of(context).size;
 
     final profiles = _profiles;
-    final safeIdx = _profileIndex % profiles.length;
-    final currentProfile = profiles[safeIdx];
+    final safeIdx = profiles.isEmpty ? 0 : _profileIndex % profiles.length;
+    final currentProfile =
+        profiles.isEmpty ? const <String, dynamic>{} : profiles[safeIdx];
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,

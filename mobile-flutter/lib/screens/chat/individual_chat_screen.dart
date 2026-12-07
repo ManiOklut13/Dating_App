@@ -139,12 +139,24 @@ class _IndividualChatScreenState extends State<IndividualChatScreen> {
     );
   }
 
-  void _handleSend() {
+  Future<void> _handleSend() async {
     final text = _textController.text;
     if (text.trim().isEmpty) return;
-    AppDataService.instance.sendMessage(widget.conversation.id, text);
     _textController.clear();
     Future.delayed(const Duration(milliseconds: 100), _scrollToBottom);
+    final sentOk = await AppDataService.instance.sendMessage(
+      widget.conversation.id,
+      text,
+    );
+    if (!sentOk && mounted) {
+      final err = AppDataService.instance.lastError ?? 'Failed to deliver message.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.redAccent,
+          content: Text(err.replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
   }
 
   void _toggleEmojiPicker() {

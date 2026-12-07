@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/discovery_connect_models.dart';
 import '../../data/profiles_data.dart';
+import '../../services/api_client.dart';
+import '../../services/app_data_service.dart';
 
 class MessageRequestScreen extends StatefulWidget {
   final CandidateCard profile;
@@ -100,7 +102,10 @@ class _MessageRequestScreenState extends State<MessageRequestScreen> with Single
     _focusNode.requestFocus();
   }
 
-  void _handleSend() {
+  bool _isSending = false;
+
+  Future<void> _handleSend() async {
+    if (_isSending) return;
     final text = _msgCtrl.text.trim();
     if (text.isEmpty && !_hasVoiceNote) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -109,25 +114,55 @@ class _MessageRequestScreenState extends State<MessageRequestScreen> with Single
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: const Color(0xFFE11D48),
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_outline, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Message request sent to ${widget.profile.nickname}! ✨',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final payloadText =
+        text.isNotEmpty ? text : 'Voice intro (${_voiceSeconds}s)';
 
-    Navigator.pop(context);
+    setState(() => _isSending = true);
+    try {
+      final res = await ApiClient.instance.sendMessageRequest(
+        targetUserId: widget.profile.userId,
+        message: payloadText,
+        messageType: _hasVoiceNote && text.isEmpty ? 'voice_note' : 'text',
+      );
+      if (res['success'] != true) {
+        throw Exception(
+          res['message']?.toString() ??
+              res['error']?.toString() ??
+              'Could not send message request.',
+        );
+      }
+      await AppDataService.instance.fetchConversations();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFE11D48),
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_outline, color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Message request sent to ${widget.profile.nickname}!',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      final cleanMsg = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.redAccent,
+          content: Text(cleanMsg),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
   }
 
   void _openIcebreakersSheet() {
@@ -659,7 +694,7 @@ class _MessageRequestScreenState extends State<MessageRequestScreen> with Single
 
                   // Send Button
                   GestureDetector(
-                    onTap: _handleSend,
+                    onTap: _isSending ? null : _handleSend,
                     child: Container(
                       width: 42,
                       height: 42,
@@ -676,7 +711,15 @@ class _MessageRequestScreenState extends State<MessageRequestScreen> with Single
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
+                      child: _isSending
+                          ? const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.arrow_upward_rounded, color: Colors.white, size: 20),
                     ),
                   ),
                 ],

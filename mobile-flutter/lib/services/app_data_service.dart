@@ -349,17 +349,18 @@ class AppDataService extends ChangeNotifier {
     }
   }
 
-  void sendMessage(
+  Future<bool> sendMessage(
     String conversationId,
     String text, {
     String type = 'text',
     String? mediaUrl,
-  }) {
-    if (text.trim().isEmpty && mediaUrl == null) return;
+  }) async {
+    if (text.trim().isEmpty && mediaUrl == null) return false;
 
     final content = text.trim().isNotEmpty ? text.trim() : (mediaUrl ?? '');
+    final tempId = 'msg-${DateTime.now().millisecondsSinceEpoch}';
     final newMsg = ChatMessageModel(
-      id: 'msg-${DateTime.now().millisecondsSinceEpoch}',
+      id: tempId,
       senderId: _userProfile.id,
       body: content,
       timestamp: 'Just now',
@@ -389,16 +390,53 @@ class AppDataService extends ChangeNotifier {
 
     // Persist to NestJS / Supabase backend
     final apiType = _mapMessageType(type);
-    ApiClient.instance
-        .sendConversationMessage(
-          conversationId: conversationId,
-          rawContent: content,
-          messageType: apiType,
-        )
-        .catchError((err) {
+    try {
+      final res = await ApiClient.instance.sendConversationMessage(
+        conversationId: conversationId,
+        rawContent: content,
+        messageType: apiType,
+      );
+      if (res['success'] == true) {
+        lastError = null;
+        final serverMsg = res['message'];
+        if (serverMsg is Map && serverMsg['id'] != null) {
+          final realId = serverMsg['id'].toString();
+          _conversations = _conversations.map((c) {
+            if (c.id != conversationId) return c;
+            final updatedMsgs = c.messages
+                .map((m) => m.id == tempId
+                    ? ChatMessageModel(
+                        id: realId,
+                        senderId: m.senderId,
+                        body: m.body,
+                        timestamp: m.timestamp,
+                        isMe: m.isMe,
+                        type: m.type,
+                        mediaUrl: m.mediaUrl,
+                      )
+                    : m)
+                .toList();
+            return c.copyWith(messages: updatedMsgs);
+          }).toList();
+          notifyListeners();
+        }
+        return true;
+      }
+      lastError = res['message']?.toString() ??
+          res['error']?.toString() ??
+          'Message failed to save.';
+    } catch (err) {
       lastError = err.toString();
-      return <String, dynamic>{};
-    });
+    }
+
+    // Roll back unsaved optimistic bubble on transmission failure
+    _conversations = _conversations.map((c) {
+      if (c.id != conversationId) return c;
+      final remaining = c.messages.where((m) => m.id != tempId).toList();
+      return c.copyWith(messages: remaining);
+    }).toList();
+    notifyListeners();
+    return false;
   }
 
   String _formatTimestamp(dynamic raw) {

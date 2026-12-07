@@ -274,6 +274,137 @@ export class ChatService {
     return null;
   }
 
+  async sendMessageRequest(
+    senderId: string,
+    targetUserId: string,
+    rawContent: string,
+    messageType: string = 'text',
+  ) {
+    const trimmed = (rawContent || '').trim();
+    if (!senderId) {
+      throw new HttpException('Authenticated user_id is required', HttpStatus.UNAUTHORIZED);
+    }
+    if (!targetUserId || !this.isUuid(targetUserId)) {
+      throw new HttpException('Valid target_user_id is required', HttpStatus.BAD_REQUEST);
+    }
+    if (!trimmed) {
+      throw new HttpException('Message cannot be empty', HttpStatus.BAD_REQUEST);
+    }
+    if (senderId === targetUserId) {
+      throw new HttpException('Cannot send a message request to yourself', HttpStatus.BAD_REQUEST);
+    }
+
+    if (this.databaseService?.isConnected) {
+      const targetCheck = await this.databaseService.query(
+        `SELECT id FROM app_users WHERE id = $1 LIMIT 1`,
+        [targetUserId],
+      );
+      if (targetCheck.rows.length === 0) {
+        throw new NotFoundException('Recipient profile not found');
+      }
+
+      // Check existing match first
+      const matchRes = await this.databaseService.query(
+        `SELECT id, status FROM matches
+         WHERE ((user_a_id = $1 AND user_b_id = $2) OR (user_a_id = $2 AND user_b_id = $1))
+           AND status = 'active'
+         LIMIT 1`,
+        [senderId, targetUserId],
+      );
+
+      let room: any = null;
+      if (matchRes.rows.length > 0) {
+        const matchId = matchRes.rows[0].id;
+        room = await this.resolvePostgresRoom(matchId);
+      }
+
+      if (!room) {
+        const existingRoom = await this.databaseService.query(
+          `SELECT id, match_id, request_sender_id, request_receiver_id, request_status, contact_share_unlocked
+           FROM chat_rooms
+           WHERE (request_sender_id = $1 AND request_receiver_id = $2)
+              OR (request_sender_id = $2 AND request_receiver_id = $1)
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [senderId, targetUserId],
+        );
+
+        if (existingRoom.rows.length > 0) {
+          room = existingRoom.rows[0];
+          if (room.request_status === 'declined') {
+            await this.databaseService.query(
+              `UPDATE chat_rooms
+               SET request_sender_id = $2,
+                   request_receiver_id = $3,
+                   request_status = 'pending',
+                   last_message_at = now()
+               WHERE id = $1`,
+              [room.id, senderId, targetUserId],
+            );
+            room.request_status = 'pending';
+          }
+        } else {
+          const insertedRoom = await this.databaseService.query(
+            `INSERT INTO chat_rooms (
+               id, match_id, request_sender_id, request_receiver_id,
+               request_status, contact_share_unlocked, last_message_at, created_at
+             )
+             VALUES (gen_random_uuid(), NULL, $1, $2, 'pending', false, now(), now())
+             RETURNING id, match_id, request_sender_id, request_receiver_id, request_status, contact_share_unlocked`,
+            [senderId, targetUserId],
+          );
+          room = insertedRoom.rows[0];
+        }
+      }
+
+      const guard = this.contactGuard.check(trimmed, 0, 0);
+      if (guard.blocked) {
+        throw new HttpException(
+          {
+            error: 'CONTACT_GUARD_VIOLATION',
+            reason: guard.reason,
+            detected_type: guard.detected,
+            strike_count: 0,
+            unlock_rule: 'Unlocks after 3 days of matching or 20 message pairs exchanged.',
+          },
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+
+      const allowedTypes = new Set(['text', 'audio', 'photo', 'icebreaker']);
+      const normalizedType =
+        messageType === 'voice_note' ? 'audio' : allowedTypes.has(messageType) ? messageType : 'text';
+
+      const msgRes = await this.databaseService.query(
+        `INSERT INTO chat_messages (
+           id, room_id, sender_id, message_type, raw_content, is_view_once,
+           scan_status, is_flagged, is_message_pinned, status, sent_at, created_at
+         )
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, false, 'clean', false, false, 'sent', now(), now())
+         RETURNING *`,
+        [room.id, senderId, normalizedType, trimmed],
+      );
+
+      await this.databaseService.query(
+        `UPDATE chat_rooms SET last_message_at = now() WHERE id = $1`,
+        [room.id],
+      );
+
+      return {
+        success: true,
+        request_id: room.id,
+        room_id: room.id,
+        request_status: room.request_status || 'pending',
+        message: msgRes.rows[0],
+      };
+    }
+
+    throw new HttpException(
+      'Database is currently unavailable. Message request could not be stored.',
+      HttpStatus.SERVICE_UNAVAILABLE,
+    );
+  }
+
   async getMessages(roomId: string) {
     if (this.databaseService?.isConnected) {
       const room = await this.resolvePostgresRoom(roomId);
