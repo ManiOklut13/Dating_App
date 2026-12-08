@@ -674,7 +674,7 @@ class _LiveInteractiveCallScreenState extends State<LiveInteractiveCallScreen>
                     ),
                     alignment: Alignment.center,
                     child: const Text(
-                      'Return to Discovery',
+                      'Return to Connect',
                       style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
